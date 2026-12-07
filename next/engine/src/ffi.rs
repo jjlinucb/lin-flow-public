@@ -229,7 +229,10 @@ pub fn search_dirs() -> Vec<PathBuf> {
         dirs.push(exe_dir);
     }
     if cfg!(target_os = "macos") {
+        // Homebrew renamed the formula whisper-cpp to whisper.cpp at 1.9.5. A fresh install has
+        // only whisper.cpp, and a Mac that upgraded across the rename may still have whisper-cpp.
         for prefix in ["/opt/homebrew", "/usr/local"] {
+            dirs.push(PathBuf::from(format!("{prefix}/opt/whisper.cpp/lib")));
             dirs.push(PathBuf::from(format!("{prefix}/opt/whisper-cpp/lib")));
             dirs.push(PathBuf::from(format!("{prefix}/opt/ggml/lib")));
         }
@@ -284,7 +287,7 @@ fn load_api() -> Result<Api, String> {
     for (name, files) in NAMES {
         let path = find(files, &dirs).ok_or_else(|| {
             format!(
-                "The speech library {name} is not installed (looked for {} in {}). On the Mac: brew install whisper-cpp. On Windows: put the whisper.cpp v1.9.1 DLLs beside linflow.exe.",
+                "The speech library {name} is not installed (looked for {} in {}). On the Mac: brew install whisper.cpp. On Windows: put the whisper.cpp v1.9.1 DLLs beside linflow.exe.",
                 files[0],
                 dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
             )
@@ -411,6 +414,17 @@ pub fn api() -> Result<&'static Api, String> {
 mod tests {
     use super::*;
     use std::mem::{offset_of, size_of};
+
+    /// A fresh `brew install` since 1.9.5 has only `opt/whisper.cpp`, and an upgraded Mac may
+    /// have only `opt/whisper-cpp`. Both must be searched, the current name first.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn homebrew_dirs_cover_both_formula_names() {
+        let dirs: Vec<String> = search_dirs().iter().map(|d| d.display().to_string()).collect();
+        let new = dirs.iter().position(|d| d == "/opt/homebrew/opt/whisper.cpp/lib").expect("whisper.cpp missing");
+        let old = dirs.iter().position(|d| d == "/opt/homebrew/opt/whisper-cpp/lib").expect("whisper-cpp missing");
+        assert!(new < old);
+    }
 
     /// The offsets `layout/layout.c` printed from the v1.9.1 headers, for 64-bit targets.
     #[test]

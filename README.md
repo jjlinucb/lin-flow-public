@@ -28,7 +28,7 @@ A dictionary, history or notes folder written by one loads unchanged in the othe
 Built and run on **macOS 27**. Requirements: an Apple Silicon Mac on **macOS 26 or newer**, Homebrew, and either Xcode or the Command Line Tools. macOS 26 is a hard floor, not a preference: the app links Homebrew's whisper.cpp libraries in place, and those are built for macOS 26. Meeting summaries and transforms need Apple Intelligence turned on; everything else works without it.
 
 ```bash
-brew install whisper-cpp
+brew install whisper.cpp
 scripts/build_app.sh --install
 ```
 
@@ -188,7 +188,7 @@ Environment variables for unattended testing: `LINFLOW_TEST_AUDIO=/path/to.wav` 
 
 ## Working on the design
 
-Xcode is optional, though it makes the build command shorter. Clone, `brew install whisper-cpp`, then:
+Xcode is optional, though it makes the build command shorter. Clone, `brew install whisper.cpp`, then:
 
 ```bash
 swift build          # with Xcode; about a minute the first time
