@@ -87,6 +87,13 @@ export const NavNotes = () => (
   </svg>
 );
 
+export const NavCalendar = () => (
+  <svg {...nav}>
+    <rect x="2.5" y="4" width="15" height="13" rx="2.5" />
+    <path d="M2.5 8h15M6.5 2.5v3M13.5 2.5v3" />
+  </svg>
+);
+
 export const NavDictionary = () => (
   <svg {...nav}>
     <path d="M4.5 3.5A1.5 1.5 0 0 1 6 2h9.5v13H6a1.5 1.5 0 0 0-1.5 1.5zM4.5 16.5A1.5 1.5 0 0 0 6 18h9.5" />

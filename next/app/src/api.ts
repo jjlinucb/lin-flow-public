@@ -146,6 +146,39 @@ export interface MeetingNote {
   transcriptModel?: string;
   recovered?: boolean;
   audioExports?: { path: string; title: string }[];
+  calendar?: CalendarMeeting;
+}
+
+export interface Attendee {
+  name?: string;
+  email: string;
+  organizer?: boolean;
+}
+
+export interface CalendarMeeting {
+  eventId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  attendees: Attendee[];
+  video?: string;
+}
+
+export interface CalendarEventView {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  attendees: Attendee[];
+  video?: string | null;
+  noteId?: string | null;
+  now: boolean;
+}
+
+export interface CalendarView {
+  enabled: boolean;
+  events: CalendarEventView[];
+  error?: string | null;
 }
 
 export interface Segment {

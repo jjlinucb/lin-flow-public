@@ -1,20 +1,22 @@
-// The main window: a sidebar of four sections, kept current by the service's events.
+// The main window: a sidebar of five sections, kept current by the service's events.
 
 import { render, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { call, onEvent, onNavigate, type Dictionary as Dict, type HistoryEntry, type MeetingNote, type Phase, type Segment, type ServiceEvent, type Settings as S, type SettingsView, type Stats, type StatusView } from "./api";
 import "./styles.css";
-import { NavDictation, NavDictionary, NavNotes, NavSettings } from "./icons";
+import { NavCalendar, NavDictation, NavDictionary, NavNotes, NavSettings } from "./icons";
+import { Calendar } from "./views/Calendar";
 import { Dictation } from "./views/Dictation";
 import { Dictionary } from "./views/Dictionary";
 import { Notetaker, type LiveState } from "./views/Notetaker";
 import { Settings } from "./views/Settings";
 
-type Section = "dictation" | "notes" | "dictionary" | "settings";
+type Section = "dictation" | "notes" | "calendar" | "dictionary" | "settings";
 
 const SECTIONS: [Section, string, () => JSX.Element][] = [
   ["dictation", "Dictation", NavDictation],
   ["notes", "Notetaker", NavNotes],
+  ["calendar", "Calendar", NavCalendar],
   ["dictionary", "Dictionary", NavDictionary],
   ["settings", "Settings", NavSettings],
 ];
@@ -174,6 +176,15 @@ function App() {
             settings={view?.settings ?? null}
             onSettings={saveSettings}
             claudeReady={view?.claudeReady ?? false}
+            onError={setError}
+          />
+        ) : null}
+        {section === "calendar" ? (
+          <Calendar
+            onOpenNote={(id) => {
+              setSelected(id);
+              setSection("notes");
+            }}
             onError={setError}
           />
         ) : null}

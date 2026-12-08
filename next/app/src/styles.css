@@ -1089,3 +1089,70 @@ button.sides {
 button.sides:hover:not(:disabled) {
   background: var(--chip);
 }
+
+/* Calendar */
+
+.cal {
+  padding: 4px 20px 20px;
+}
+
+.cal-day {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 18px 0 6px;
+}
+
+.cal-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.cal-row.now {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  border-radius: 8px;
+  border-top-color: transparent;
+}
+
+.cal-row.now + .cal-row {
+  border-top-color: transparent;
+}
+
+.cal-row.over .cal-time,
+.cal-row.over .cal-title,
+.cal-row.over .chip {
+  opacity: 0.55;
+}
+
+.cal-time {
+  width: 72px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.cal-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-people {
+  margin-top: 3px;
+  cursor: pointer;
+}
+
+.chip.now {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.cal-foot {
+  padding: 18px 0 0;
+}

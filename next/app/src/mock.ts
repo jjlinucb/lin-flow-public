@@ -2,7 +2,7 @@
 // a small dictionary and one meeting, enough to click through every section. Nothing here is
 // John's; nothing here is saved.
 
-import type { Dictionary, HistoryEntry, MeetingNote, NoteDetail, ServiceEvent, Settings, SettingsView, Stats, StatusView, Tracker } from "./api";
+import type { CalendarView, Dictionary, HistoryEntry, MeetingNote, NoteDetail, ServiceEvent, Settings, SettingsView, Stats, StatusView, Tracker } from "./api";
 
 type Handler = (e: ServiceEvent) => void;
 
@@ -56,6 +56,26 @@ const settings: Settings = {
 };
 
 const note: MeetingNote = { id: "N1", title: "Zoom Oct 2, 9:30 AM", createdAt: iso(300), endedAt: iso(240), durationSeconds: 3540, usedMicrophone: true, usedSystemAudio: true };
+
+// An invented day: one meeting over and recorded, one under way, one later, one tomorrow.
+const at = (dayOffset: number, h: number, m: number) => {
+  const d = new Date(now);
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(h, m, 0, 0);
+  return d.toISOString();
+};
+const soon = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+const people = (n: number) => Array.from({ length: n }, (_, i) => (i === 0 ? { name: "Dana Ortiz", email: "dana@example.com", organizer: true } : { email: `teammate${i}@example.com` }));
+const calendar: CalendarView = {
+  enabled: true,
+  events: [
+    { id: "E1", title: "Garden Stand-up", startsAt: soon(-90), endsAt: soon(-60), attendees: people(9), video: "Zoom", noteId: "N1", now: false },
+    { id: "E2", title: "Parser design review", startsAt: soon(-5), endsAt: soon(25), attendees: people(4), video: "Zoom", noteId: null, now: true },
+    { id: "E3", title: "1:1 with Dana", startsAt: soon(120), endsAt: soon(150), attendees: people(1), video: "Meet", noteId: null, now: false },
+    { id: "E4", title: "Sprint planning", startsAt: at(1, 10, 0), endsAt: at(1, 11, 0), attendees: people(12), video: "Zoom", noteId: null, now: false },
+  ],
+  error: null,
+};
 
 const tracker: Tracker = {
   items: [
@@ -240,6 +260,8 @@ class Mock {
         return r(undefined);
       case "notes":
         return r([note]);
+      case "calendar_day":
+        return r(structuredClone(calendar));
       case "note":
         return r(a.id === note.id ? structuredClone({ ...detail, tracker }) : null);
       case "create_note":

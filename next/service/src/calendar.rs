@@ -68,6 +68,33 @@ impl Calendar {
         }
     }
 
+    /// The day's events for the Calendar section: the last read when it is fresh and `force` is
+    /// false, otherwise a read now, which takes a second or two. A failed read keeps showing the
+    /// last good one, with the error.
+    pub fn day(&self, force: bool) -> (Vec<CalendarEvent>, Option<String>) {
+        {
+            let s = self.state.lock().unwrap();
+            if !force && s.read_at.is_some_and(|t| t.elapsed() < FRESH) {
+                return (s.events.clone(), None);
+            }
+        }
+        let result = read_google();
+        let mut s = self.state.lock().unwrap();
+        match result {
+            Ok(events) => {
+                s.events = events;
+                s.read_at = Some(Instant::now());
+                s.failed_at = None;
+                (s.events.clone(), None)
+            }
+            Err(e) => {
+                log::warn!("calendar: {e}");
+                s.failed_at = Some(Instant::now());
+                (s.events.clone(), Some(e))
+            }
+        }
+    }
+
     /// The meeting a call in `app` (a name `detect` gives) is right now, from the last read.
     pub fn meeting_for_call(&self, app: &str) -> Option<CalendarEvent> {
         let s = self.state.lock().unwrap();
@@ -90,15 +117,20 @@ fn gws() -> Option<PathBuf> {
     known.chain(on_path).find(|p| p.is_file())
 }
 
-/// The primary calendar's timed events from twelve hours back to twelve ahead.
+/// The primary calendar's timed events from the start of today (or twelve hours back, if that
+/// is earlier) to the end of tomorrow: a call matches against the hours around now, and the
+/// Calendar section shows today and tomorrow.
 pub fn read_google() -> Result<Vec<CalendarEvent>, String> {
+    use chrono::{Local, SecondsFormat, TimeZone, Utc};
     let gws = gws().ok_or("the gws command is not installed")?;
-    let now = chrono::Utc::now();
-    let window = |h: i64| (now + chrono::Duration::hours(h)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let now = Utc::now();
+    let midnight = Local.from_local_datetime(&Local::now().date_naive().and_hms_opt(0, 0, 0).unwrap()).earliest().map(|t| t.with_timezone(&Utc)).unwrap_or(now);
+    let from = midnight.min(now - chrono::Duration::hours(12));
+    let to = midnight + chrono::Duration::days(2);
     let params = serde_json::json!({
         "calendarId": "primary",
-        "timeMin": window(-12),
-        "timeMax": window(12),
+        "timeMin": from.to_rfc3339_opts(SecondsFormat::Secs, true),
+        "timeMax": to.to_rfc3339_opts(SecondsFormat::Secs, true),
         "singleEvents": true,
         "orderBy": "startTime",
         "maxResults": 250,

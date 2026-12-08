@@ -99,6 +99,7 @@ fn main() {
             cancel_record_hotkey,
             request_access,
             notes,
+            calendar_day,
             note,
             create_note,
             start_note,
@@ -779,6 +780,14 @@ fn note(app: State<'_, App>, id: String) -> Option<linflow_service::NoteDetail> 
 #[tauri::command]
 fn create_note(app: State<'_, App>) -> Cmd<MeetingNote> {
     app.svc.create_note()
+}
+
+/// The Calendar section: today's and tomorrow's meetings. Reading the calendar runs `gws`, a
+/// second or two, so it runs off the async workers.
+#[tauri::command]
+async fn calendar_day(app: State<'_, App>, refresh: bool) -> Cmd<linflow_service::CalendarView> {
+    let svc = app.svc.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.calendar_day(refresh)).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
