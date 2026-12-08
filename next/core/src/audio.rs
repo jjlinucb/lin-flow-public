@@ -59,7 +59,7 @@ pub struct InputDevice {
 /// Bluetooth headset. Taking the headset's mic drops it to the hands-free profile: speech
 /// arrives at 24 kHz, a third as loud, after half a second of wake-up silence, and Parakeet
 /// mishears it; the music in the ears drops to call quality too (2026-12-08). With the lid
-/// closed there is no built-in mic and the headset stays the microphone.
+/// closed the platform leaves the built-in mic out of `inputs`, and the headset stays.
 pub fn prefer_built_in(default: &InputDevice, inputs: &[InputDevice]) -> Option<String> {
     if default.transport != Transport::Bluetooth {
         return None;

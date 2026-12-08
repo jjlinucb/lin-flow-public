@@ -68,6 +68,10 @@ extern "C" {
 
 #[link(name = "IOKit", kind = "framework")]
 extern "C" {
+    fn IOServiceMatching(name: *const std::ffi::c_char) -> *mut c_void;
+    fn IOServiceGetMatchingService(main_port: u32, matching: *mut c_void) -> u32;
+    fn IORegistryEntryCreateCFProperty(entry: u32, key: CFStringRef, allocator: *const c_void, options: u32) -> CFTypeRef;
+    fn IOObjectRelease(object: u32) -> i32;
     fn IOPMAssertionCreateWithName(kind: CFStringRef, level: u32, name: CFStringRef, id: *mut u32) -> i32;
     fn IOPMAssertionRelease(id: u32) -> i32;
 }
@@ -166,10 +170,35 @@ fn input_device(device: u32) -> Option<linflow_core::audio::InputDevice> {
     Some(linflow_core::audio::InputDevice { name: get_string(device, OBJECT_NAME)?, transport: transport(device) })
 }
 
-/// The default input and every device that records, by name and how each is connected.
+/// Whether the lid is closed. Apple silicon cuts the built-in mic off in hardware then, while
+/// Core Audio still lists it, so it would record only zeros.
+fn lid_closed() -> bool {
+    unsafe {
+        let root = IOServiceGetMatchingService(0, IOServiceMatching(c"IOPMrootDomain".as_ptr()));
+        if root == 0 {
+            return false;
+        }
+        let key = CFString::new("AppleClamshellState");
+        let value = IORegistryEntryCreateCFProperty(root, key.as_concrete_TypeRef(), std::ptr::null(), 0);
+        IOObjectRelease(root);
+        if value.is_null() {
+            return false;
+        }
+        CFType::wrap_under_create_rule(value).downcast::<CFBoolean>().is_some_and(bool::from)
+    }
+}
+
+/// The default input and every device that records, by name and how each is connected. With
+/// the lid closed the built-in mic is left out: it is cut off.
 pub fn input_devices() -> Option<(linflow_core::audio::InputDevice, Vec<linflow_core::audio::InputDevice>)> {
     let default = input_device(get::<u32>(SYSTEM_OBJECT, DEFAULT_INPUT).ok()?)?;
-    let inputs = get_ids(SYSTEM_OBJECT, HARDWARE_DEVICES).into_iter().filter(|&d| has_input(d)).filter_map(input_device).collect();
+    let closed = lid_closed();
+    let inputs = get_ids(SYSTEM_OBJECT, HARDWARE_DEVICES)
+        .into_iter()
+        .filter(|&d| has_input(d))
+        .filter_map(input_device)
+        .filter(|d| !(closed && d.transport == linflow_core::audio::Transport::BuiltIn))
+        .collect();
     Some((default, inputs))
 }
 
