@@ -19,6 +19,8 @@ pub struct Observation {
     pub mic_users: Vec<String>,
     /// A meeting note is recording, and the app it was offered for, if any.
     pub recording: Option<Recording>,
+    /// A call app on the microphone fits a meeting on John's calendar right now.
+    pub calendar_meeting: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +102,9 @@ pub fn call_app_name(id: &str) -> Option<&'static str> {
 pub struct Tuning {
     /// A call app holding the microphone this long is a call, not a sound check.
     pub offer_after: f64,
+    /// The same during a calendar meeting: the call is expected, so no wait for a sound check.
+    /// John, 2026-12-08: the 11:00 review started two minutes late.
+    pub offer_after_calendar: f64,
     /// The call app gone from the microphone this long means the call ended, not a device switch.
     pub ended_after: f64,
     /// What the app waits, with a "keep recording" button, before it stops the note.
@@ -112,7 +117,7 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { offer_after: 8.0, ended_after: 6.0, stop_grace: 15.0, long_silence: 300.0, mic_dead_after: 20.0, call_audio_dead_after: 90.0 }
+        Tuning { offer_after: 8.0, offer_after_calendar: 2.0, ended_after: 6.0, stop_grace: 15.0, long_silence: 300.0, mic_dead_after: 20.0, call_audio_dead_after: 90.0 }
     }
 }
 
@@ -157,7 +162,8 @@ impl MeetingDetector {
                     users.iter().filter_map(|app| call_app_name(app).map(|_| (app, self.since[app]))).collect();
                 candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
                 if let Some((app, since)) = candidates.first() {
-                    if o.at - since >= self.tuning.offer_after && !self.offered.contains_key(*app) {
+                    let wait = if o.calendar_meeting { self.tuning.offer_after_calendar } else { self.tuning.offer_after };
+                    if o.at - since >= wait && !self.offered.contains_key(*app) {
                         self.offered.insert((*app).clone(), true);
                         events.push(Event::OfferToRecord { app: (*app).clone(), name: call_app_name(app).unwrap().into() });
                     }
@@ -256,7 +262,7 @@ mod tests {
     use super::*;
 
     fn obs(at: f64, users: &[&str], recording: Option<Recording>) -> Observation {
-        Observation { at, mic_users: users.iter().map(|s| s.to_string()).collect(), recording }
+        Observation { at, mic_users: users.iter().map(|s| s.to_string()).collect(), recording, calendar_meeting: false }
     }
 
     fn rec(app: Option<&str>) -> Recording {
@@ -278,6 +284,15 @@ mod tests {
             vec![Event::CallEnded { app: "us.zoom.xos".into(), name: "Zoom".into(), grace: 15.0 }]
         );
         assert!(d.observe(&obs(50.0, &[], Some(rec(Some("us.zoom.xos"))))).is_empty(), "said once");
+    }
+
+    #[test]
+    fn a_call_during_a_calendar_meeting_is_offered_at_the_next_look() {
+        let mut d = MeetingDetector::new(Tuning::default());
+        let cal = |at: f64| Observation { calendar_meeting: true, ..obs(at, &["us.zoom.xos"], None) };
+        assert!(d.observe(&cal(0.0)).is_empty());
+        assert_eq!(d.observe(&cal(2.0)), vec![Event::OfferToRecord { app: "us.zoom.xos".into(), name: "Zoom".into() }]);
+        assert!(d.observe(&cal(4.0)).is_empty(), "still once");
     }
 
     #[test]

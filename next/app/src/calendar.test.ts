@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarEventView } from "./api";
-import { dayLabel, invited } from "./views/Calendar";
+import { canStart, dayLabel, invited } from "./views/Calendar";
 
 const ev = (n: number, named = false): CalendarEventView => ({
   id: "x",
@@ -17,6 +17,11 @@ describe("calendar", () => {
     expect(invited(ev(2, true))).toBe("Dana Ortiz, p1");
     expect(invited(ev(6, true))).toBe("Dana Ortiz, p1, p2 and 3 more");
     expect(invited(ev(6), 6)).toBe("p0, p1, p2, p3, p4, p5");
+  });
+  it("offers Start note on the meeting on now that has no note", () => {
+    expect(canStart({ ...ev(1), now: true })).toBe(true);
+    expect(canStart({ ...ev(1), now: true, noteId: "n1" })).toBe(false);
+    expect(canStart(ev(1))).toBe(false);
   });
   it("labels the day", () => {
     const now = new Date(2026, 2, 2, 9, 0);

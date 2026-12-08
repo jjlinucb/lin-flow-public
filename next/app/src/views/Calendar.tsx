@@ -1,5 +1,5 @@
 // Today's and tomorrow's meetings from the calendar, so John can see which meeting a call will be
-// tied to, who was invited, and open the note each one left.
+// tied to, who was invited, start a note for the one on now, and open the note each one left.
 
 import { useEffect, useState } from "preact/hooks";
 import { call, type CalendarEventView, type CalendarView } from "../api";
@@ -24,7 +24,12 @@ export function invited(e: CalendarEventView, shown = 3): string {
   return more > 0 ? `${names.slice(0, shown).join(", ")} and ${more} more` : names.join(", ");
 }
 
-function Meeting({ e, onOpen }: { e: CalendarEventView; onOpen: (id: string) => void }) {
+/** Start note shows on a meeting that is on now or about to start and has no note yet. */
+export function canStart(e: CalendarEventView): boolean {
+  return e.now && !e.noteId;
+}
+
+function Meeting({ e, onOpen, onStart }: { e: CalendarEventView; onOpen: (id: string) => void; onStart: (e: CalendarEventView) => void }) {
   const [open, setOpen] = useState(false);
   const over = new Date(e.endsAt).getTime() < Date.now();
   return (
@@ -45,6 +50,11 @@ function Meeting({ e, onOpen }: { e: CalendarEventView; onOpen: (id: string) => 
           </div>
         ) : null}
       </div>
+      {canStart(e) ? (
+        <button class="primary" onClick={() => onStart(e)} title="Record a note for this meeting now, named after it">
+          Start note
+        </button>
+      ) : null}
       {e.noteId ? (
         <button onClick={() => onOpen(e.noteId!)} title="Open the note Lin Flow recorded for this meeting">
           Open note
@@ -71,6 +81,16 @@ export function Calendar({ onOpenNote, onError }: { onOpenNote: (id: string) => 
     const t = setInterval(() => load(false), 60_000);
     return () => clearInterval(t);
   }, []);
+
+  const [starting, setStarting] = useState(false);
+  const start = (e: CalendarEventView) => {
+    if (starting) return;
+    setStarting(true);
+    call<string>("start_calendar_note", { event: e.id })
+      .then(onOpenNote)
+      .catch((err) => onError(String(err)))
+      .finally(() => setStarting(false));
+  };
 
   const groups: [string, CalendarEventView[]][] = [];
   for (const e of view?.events ?? []) {
@@ -112,7 +132,7 @@ export function Calendar({ onOpenNote, onError }: { onOpenNote: (id: string) => 
             <div key={label}>
               <div class="cal-day">{label}</div>
               {events.map((e) => (
-                <Meeting key={e.id} e={e} onOpen={onOpenNote} />
+                <Meeting key={e.id} e={e} onOpen={onOpenNote} onStart={start} />
               ))}
             </div>
           ))}

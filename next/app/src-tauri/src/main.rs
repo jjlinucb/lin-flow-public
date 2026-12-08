@@ -26,6 +26,7 @@ struct Tray {
     icon: TrayIcon,
     status: MenuItem<tauri::Wry>,
     note: MenuItem<tauri::Wry>,
+    tracker: MenuItem<tauri::Wry>,
     pill: CheckMenuItem<tauri::Wry>,
 }
 
@@ -103,6 +104,7 @@ fn main() {
             note,
             create_note,
             start_note,
+            start_calendar_note,
             stop_note,
             rename_note,
             relabel_speaker,
@@ -399,9 +401,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", NAME, false, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", format!("Open {NAME}"), true, None::<&str>)?;
     let note = MenuItem::with_id(app, "note", "Start Meeting Note", true, None::<&str>)?;
+    let tracker = MenuItem::with_id(app, "tracker", "Show Call Tracker", false, None::<&str>)?;
     let pill = CheckMenuItem::with_id(app, "pill", "Show Pill", true, state.svc.ctx.settings().show_hud, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", format!("Quit {NAME}"), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&status, &PredefinedMenuItem::separator(app)?, &open, &note, &pill, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let menu = Menu::with_items(app, &[&status, &PredefinedMenuItem::separator(app)?, &open, &note, &tracker, &pill, &PredefinedMenuItem::separator(app)?, &quit])?;
     let icon = tauri::image::Image::from_bytes(TRAY_IDLE)?;
     let tray = TrayIconBuilder::with_id("main")
         .icon(icon)
@@ -422,6 +425,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 }
             }
+            "tracker" => set_tracker_visible(app, true),
             "pill" => {
                 let show = !svc(app).ctx.settings().show_hud;
                 set_pill_visible(app, show);
@@ -430,7 +434,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
-    *state.tray.lock().unwrap() = Some(Tray { icon: tray, status, note, pill });
+    *state.tray.lock().unwrap() = Some(Tray { icon: tray, status, note, tracker, pill });
     update_tray(app, None);
     Ok(())
 }
@@ -449,7 +453,9 @@ fn update_tray(app: &AppHandle, state: Option<(&str, &str)>) {
     let line = if phase == "idle" { format!("Hold {} to talk", st.hotkey_label) } else { label };
     let _ = t.status.set_text(line);
     let recording = s.meetings.recording_id().is_some();
-    let _ = t.note.set_text(if recording { "Stop Meeting Note" } else { "Start Meeting Note" });
+    let (note, tracker) = meeting_menu(recording);
+    let _ = t.note.set_text(note);
+    let _ = t.tracker.set_enabled(tracker);
     let _ = t.pill.set_checked(s.ctx.settings().show_hud);
     #[cfg(windows)]
     {
@@ -457,6 +463,18 @@ fn update_tray(app: &AppHandle, state: Option<(&str, &str)>) {
         if let Ok(img) = tauri::image::Image::from_bytes(if busy { TRAY_BUSY } else { TRAY_IDLE }) {
             let _ = t.icon.set_icon(Some(img));
         }
+    }
+}
+
+/// The menu bar's meeting items: Start or Stop, and whether "Show Call Tracker" can be chosen.
+/// It brings back a tracker closed mid-call; before this the only way was the pill's own menu,
+/// and John lost the panel for the rest of the 2026-12-08 11:00 review. A closed tracker also
+/// comes back by itself at the next recording (`on_event`).
+fn meeting_menu(recording: bool) -> (&'static str, bool) {
+    if recording {
+        ("Stop Meeting Note", true)
+    } else {
+        ("Start Meeting Note", false)
     }
 }
 
@@ -796,6 +814,12 @@ async fn start_note(app: State<'_, App>, id: Option<String>) -> Cmd<String> {
 }
 
 #[tauri::command]
+async fn start_calendar_note(app: State<'_, App>, event: String) -> Cmd<String> {
+    let svc = app.svc.clone();
+    tauri::async_runtime::spawn_blocking(move || svc.start_calendar_note(&event)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn stop_note(app: State<'_, App>) -> Cmd<Option<String>> {
     Ok(app.svc.stop_note())
 }
@@ -895,3 +919,14 @@ fn quit(handle: AppHandle) {
 
 #[allow(dead_code)]
 fn _state_is_used(_: DictationState) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_call_tracker_can_be_brought_back_from_the_menu_bar_while_recording() {
+        assert_eq!(meeting_menu(true), ("Stop Meeting Note", true));
+        assert_eq!(meeting_menu(false), ("Start Meeting Note", false));
+    }
+}
