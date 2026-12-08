@@ -1,6 +1,7 @@
 //! The microphone on both computers, through cpal: Core Audio on the Mac, WASAPI on Windows.
-//! Every take opens a fresh stream on whatever the default input is right then, so AirPods that
-//! connected a minute ago are the microphone for the next take without anything to restart.
+//! Every take opens a fresh stream on whatever the default input is right then, so a USB mic
+//! plugged in a minute ago is the microphone for the next take without anything to restart. A
+//! Bluetooth headset is the exception: the Mac's built-in mic records instead while there is one.
 //!
 //! Audio arrives at the device's own rate and layout and leaves as 16 kHz mono, the one format
 //! the rest of the app knows.
@@ -166,7 +167,7 @@ fn open(source: Source, on_chunk: OnChunk, shared: Arc<Shared>, started: Instant
     let host = cpal::default_host();
     let (device, config) = match source {
         Source::Microphone => {
-            let device = host.default_input_device().ok_or("No microphone is connected.")?;
+            let device = preferred_input(&host).or_else(|| host.default_input_device()).ok_or("No microphone is connected.")?;
             let config = device.default_input_config().map_err(|e| format!("Couldn't read the microphone's format: {e}"))?;
             (device, config)
         }
@@ -222,6 +223,24 @@ fn keep_alive(device: &cpal::Device, config: &cpal::StreamConfig, format: cpal::
     .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
     Ok(stream)
+}
+
+/// The built-in mic when the default input is a Bluetooth headset (`prefer_built_in`), found
+/// among cpal's inputs by the name Core Audio gives it. None keeps the default input.
+#[cfg(target_os = "macos")]
+fn preferred_input(host: &cpal::Host) -> Option<cpal::Device> {
+    let (default, inputs) = crate::os::input_devices()?;
+    let name = linflow_core::audio::prefer_built_in(&default, &inputs)?;
+    let device = host.input_devices().ok()?.find(|d| d.name().ok().as_deref() == Some(name.as_str()));
+    if device.is_some() {
+        log::info!("microphone: {} is a Bluetooth headset; recording from {name} instead", default.name);
+    }
+    device
+}
+
+#[cfg(not(target_os = "macos"))]
+fn preferred_input(_host: &cpal::Host) -> Option<cpal::Device> {
+    None
 }
 
 /// The default input's name.

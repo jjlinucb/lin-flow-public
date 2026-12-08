@@ -40,6 +40,33 @@ pub fn lift_quiet(samples: &[f32]) -> (Vec<f32>, f32) {
     (samples.iter().map(|s| s * gain).collect(), gain)
 }
 
+/// How an input device is connected, as far as choosing the microphone cares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    BuiltIn,
+    Bluetooth,
+    Other,
+}
+
+/// An input device the computer offers: its name and how it is connected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputDevice {
+    pub name: String,
+    pub transport: Transport,
+}
+
+/// The built-in microphone to record from instead of the default input, when the default is a
+/// Bluetooth headset. Taking the headset's mic drops it to the hands-free profile: speech
+/// arrives at 24 kHz, a third as loud, after half a second of wake-up silence, and Parakeet
+/// mishears it; the music in the ears drops to call quality too (2026-12-08). With the lid
+/// closed there is no built-in mic and the headset stays the microphone.
+pub fn prefer_built_in(default: &InputDevice, inputs: &[InputDevice]) -> Option<String> {
+    if default.transport != Transport::Bluetooth {
+        return None;
+    }
+    inputs.iter().find(|d| d.transport == Transport::BuiltIn).map(|d| d.name.clone())
+}
+
 /// A dead input sends digital zeros. A quiet room never does, and a short tap is not a take.
 pub fn is_dead_microphone(samples: &[f32]) -> bool {
     samples.len() >= (0.5 * SAMPLE_RATE_F) as usize && peak(samples) < 0.0001
@@ -263,6 +290,19 @@ pub fn load_samples(path: &Path) -> Result<Vec<f32>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bluetooth_default_gives_way_to_the_built_in_mic() {
+        let dev = |name: &str, transport| InputDevice { name: name.into(), transport };
+        let airpods = dev("AirPods Pro", Transport::Bluetooth);
+        let built_in = dev("MacBook Pro Microphone", Transport::BuiltIn);
+        let zoom = dev("ZoomAudioDevice", Transport::Other);
+        let all = [airpods.clone(), zoom.clone(), built_in.clone()];
+        assert_eq!(prefer_built_in(&airpods, &all), Some("MacBook Pro Microphone".into()));
+        assert_eq!(prefer_built_in(&built_in, &all), None, "already the built-in mic");
+        assert_eq!(prefer_built_in(&zoom, &all), None, "a chosen USB or virtual input is kept");
+        assert_eq!(prefer_built_in(&airpods, &[airpods.clone(), zoom]), None, "lid closed: no built-in mic");
+    }
 
     #[test]
     fn quiet_takes_are_lifted_and_loud_ones_left_alone() {

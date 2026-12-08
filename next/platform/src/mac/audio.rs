@@ -87,6 +87,11 @@ const OBJECT_NAME: u32 = fourcc(b"lnam");
 const DEVICE_UID: u32 = fourcc(b"uid ");
 const TAP_FORMAT: u32 = fourcc(b"tfmt");
 const FORMAT_FLAG_FLOAT: u32 = 1;
+const DEFAULT_INPUT: u32 = fourcc(b"dIn ");
+const HARDWARE_DEVICES: u32 = fourcc(b"dev#");
+const TRANSPORT: u32 = fourcc(b"tran");
+const STREAMS: u32 = fourcc(b"stm#");
+const SCOPE_INPUT: u32 = fourcc(b"inpt");
 
 fn address(selector: u32) -> PropertyAddress {
     PropertyAddress { selector, scope: SCOPE_GLOBAL, element: 0 }
@@ -140,6 +145,32 @@ pub fn mic_users() -> Vec<String> {
             None => format!("pid:{}", get::<i32>(p, PROCESS_PID).unwrap_or(0)),
         })
         .collect()
+}
+
+fn has_input(device: u32) -> bool {
+    let address = PropertyAddress { selector: STREAMS, scope: SCOPE_INPUT, element: 0 };
+    let mut size = 0u32;
+    unsafe { AudioObjectGetPropertyDataSize(device, &address, 0, std::ptr::null(), &mut size) == 0 && size > 0 }
+}
+
+fn transport(device: u32) -> linflow_core::audio::Transport {
+    use linflow_core::audio::Transport;
+    match get::<u32>(device, TRANSPORT) {
+        Ok(t) if t == fourcc(b"bltn") => Transport::BuiltIn,
+        Ok(t) if t == fourcc(b"blue") || t == fourcc(b"blea") => Transport::Bluetooth,
+        _ => Transport::Other,
+    }
+}
+
+fn input_device(device: u32) -> Option<linflow_core::audio::InputDevice> {
+    Some(linflow_core::audio::InputDevice { name: get_string(device, OBJECT_NAME)?, transport: transport(device) })
+}
+
+/// The default input and every device that records, by name and how each is connected.
+pub fn input_devices() -> Option<(linflow_core::audio::InputDevice, Vec<linflow_core::audio::InputDevice>)> {
+    let default = input_device(get::<u32>(SYSTEM_OBJECT, DEFAULT_INPUT).ok()?)?;
+    let inputs = get_ids(SYSTEM_OBJECT, HARDWARE_DEVICES).into_iter().filter(|&d| has_input(d)).filter_map(input_device).collect();
+    Some((default, inputs))
 }
 
 /// Keeps the Mac from idle sleep while it lives: a meeting recording must not stop because

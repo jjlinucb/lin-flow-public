@@ -9,7 +9,7 @@ pub mod paste;
 
 use crate::App;
 
-pub use audio::{keep_awake, mic_users, AwakeGuard, SystemAudio};
+pub use audio::{input_devices, keep_awake, mic_users, AwakeGuard, SystemAudio};
 pub use hotkey::HotkeyListener;
 pub use paste::{clipboard_text, copy, paste};
 
