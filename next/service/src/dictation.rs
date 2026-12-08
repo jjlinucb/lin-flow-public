@@ -349,7 +349,12 @@ impl Dictation {
         let options = engine::options(&settings, &terms);
         let id = history::new_id();
         let audio_file = (settings.audio_retention_days > 0).then(|| self.save_recording(&job.samples, &id)).flatten();
-        let (mut result, mut model, kind) = match self.ctx.engine.transcribe(&job.samples, &options) {
+        // The recording keeps the level it came in at; only the engine hears the lifted copy.
+        let (heard, gain) = audio::lift_quiet(&job.samples);
+        if gain > 1.0 {
+            log::info!("quiet take: raised {gain:.1}x before transcribing");
+        }
+        let (mut result, mut model, kind) = match self.ctx.engine.transcribe(&heard, &options) {
             Ok(r) => r,
             Err(e) => {
                 log::error!("transcribe failed: {e}");
@@ -372,7 +377,7 @@ impl Dictation {
                 let why = if wrong_language { "not in English" } else { "empty transcript" };
                 log::info!("{why}: {}; retrying on {}", result.text, models::id_from_path(&path));
                 if let Ok(mut second) = linflow_engine::load(&path) {
-                    if let Ok(retry) = second.transcribe(&job.samples, &options) {
+                    if let Ok(retry) = second.transcribe(&heard, &options) {
                         if !is_blank(&retry.text) {
                             log::info!("rescued by {}", models::id_from_path(&path));
                             model = second.model_id();
@@ -566,7 +571,7 @@ impl Dictation {
     pub fn retry(&self, id: &str) -> Result<HistoryEntry, String> {
         let mut entry = self.ctx.history.all().into_iter().find(|e| e.id == id).ok_or("That dictation is gone.")?;
         let path = self.ctx.history.audio_path(&entry).ok_or("The audio for this dictation is gone.")?;
-        let samples = audio::load_samples(&path)?;
+        let (samples, _) = audio::lift_quiet(&audio::load_samples(&path)?);
         let settings = self.ctx.settings();
         let options = engine::options(&settings, &self.ctx.dictionary.terms());
         let (result, model, _) = self.ctx.engine.transcribe(&samples, &options).map_err(|e| e.to_string())?;
