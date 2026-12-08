@@ -22,6 +22,24 @@ pub fn peak(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0f32, |m, s| m.max(s.abs()))
 }
 
+/// Where a quiet take's loudest moment is brought to before the engine hears it.
+pub const LIFT_TARGET_PEAK: f32 = 0.5;
+/// The most a take is raised: enough for a Bluetooth headset, short of making room hiss speech.
+pub const LIFT_MAX_GAIN: f32 = 30.0;
+
+/// A copy of a quiet take raised so its peak reaches `LIFT_TARGET_PEAK`, and the gain used.
+/// AirPods on the hands-free profile deliver speech at a third to a fifth of the built-in mic's
+/// level, and Parakeet returns nothing for it; raised, the same audio transcribes (2026-12-08).
+/// A take already loud enough, or silent, comes back unchanged with a gain of 1.
+pub fn lift_quiet(samples: &[f32]) -> (Vec<f32>, f32) {
+    let p = peak(samples);
+    if p <= 0.0 || p >= LIFT_TARGET_PEAK / 2.0 {
+        return (samples.to_vec(), 1.0);
+    }
+    let gain = (LIFT_TARGET_PEAK / p).min(LIFT_MAX_GAIN);
+    (samples.iter().map(|s| s * gain).collect(), gain)
+}
+
 /// A dead input sends digital zeros. A quiet room never does, and a short tap is not a take.
 pub fn is_dead_microphone(samples: &[f32]) -> bool {
     samples.len() >= (0.5 * SAMPLE_RATE_F) as usize && peak(samples) < 0.0001
@@ -245,6 +263,18 @@ pub fn load_samples(path: &Path) -> Result<Vec<f32>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_takes_are_lifted_and_loud_ones_left_alone() {
+        let quiet: Vec<f32> = (0..1600).map(|i| 0.02 * ((i as f32) * 0.1).sin()).collect();
+        let (lifted, gain) = lift_quiet(&quiet);
+        assert!(gain > 20.0 && gain <= LIFT_MAX_GAIN, "gain {gain}");
+        assert!((peak(&lifted) - LIFT_TARGET_PEAK).abs() < 0.01, "peak {}", peak(&lifted));
+        let loud: Vec<f32> = quiet.iter().map(|s| s * 20.0).collect();
+        assert_eq!(lift_quiet(&loud), (loud.clone(), 1.0), "a take at 0.4 peak is loud enough");
+        assert_eq!(lift_quiet(&[0.0; 100]).1, 1.0, "silence is not raised");
+        assert_eq!(lift_quiet(&[0.001f32; 100]).1, LIFT_MAX_GAIN, "the gain is capped");
+    }
 
     #[test]
     fn levels_and_dead_microphone() {
