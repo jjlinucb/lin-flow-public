@@ -142,8 +142,6 @@ impl Track {
 struct Active {
     note_id: String,
     app: Option<String>,
-    /// Teams was on the microphone at some point: a work call, whose MP3 goes to the work OneDrive.
-    work_call: bool,
     /// The note's title is settled: named after the call, or typed by John. Until then each look
     /// at the microphone tries the call's window again, so a note started before joining is named
     /// once the call window opens.
@@ -204,17 +202,13 @@ impl Meetings {
     }
 
     /// Who holds the microphone, read by the detector every two seconds while a note records.
-    /// Teams among them makes the recording a work call. A call app among them names a note that
-    /// still has its date title after the call, however the recording was started: from the
-    /// offer, by the pill or menu, or New and then Record.
+    /// A call app among them names a note that still has its date title after the call or its
+    /// calendar meeting, however the recording was started: from the offer, by the pill or menu,
+    /// or New and then Record.
     pub fn saw_on_mic(&self, users: &[String]) {
         let pending = {
-            let mut guard = self.active.lock().unwrap();
-            let Some(a) = guard.as_mut() else { return };
-            if !a.work_call && users.iter().any(|u| linflow_core::meeting::detect::is_work_call(u)) {
-                a.work_call = true;
-                log::info!("meeting: Teams is on the call; its MP3 will also go to the work OneDrive");
-            }
+            let guard = self.active.lock().unwrap();
+            let Some(a) = guard.as_ref() else { return };
             (!a.named).then(|| (a.note_id.clone(), a.app.clone()))
         };
         let Some((id, app)) = pending else { return };
@@ -392,7 +386,6 @@ impl Meetings {
         *guard = Some(Active {
             note_id: id.clone(),
             app: app.map(|a| a.to_lowercase()),
-            work_call: app.is_some_and(linflow_core::meeting::detect::is_work_call),
             named,
             started: now,
             previous,
@@ -445,7 +438,6 @@ impl Meetings {
         a.notes_stop.store(true, Ordering::Relaxed);
         let notes_thread = a.notes_thread.take();
         let tracker_thread = a.tracker_thread.take();
-        let work_call = a.work_call;
         drop(a);
         if quitting {
             return Some(id);
@@ -461,9 +453,6 @@ impl Meetings {
             // twice.
             for t in [notes_thread, tracker_thread].into_iter().flatten() {
                 let _ = t.join();
-            }
-            if work_call {
-                work.save_work_audio(&note_id);
             }
             if settings.keep_meeting_audio && settings.transcribe_after_meeting && ctx.notes.has_audio(&note_id) {
                 // The live passes held the model for ten minutes; the pass over the recording
