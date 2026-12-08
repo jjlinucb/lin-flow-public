@@ -567,7 +567,7 @@ pub fn calendar_test(args: &[String]) {
     let app = args.get(2).map(String::as_str).unwrap_or("Zoom");
     match linflow_service::calendar::read_google() {
         Ok(events) => {
-            println!("read {} timed events from twelve hours back to twelve ahead", events.len());
+            println!("read {} timed events, today through tomorrow", events.len());
             match linflow_core::meeting::calendar::meeting_for_call(&events, chrono::Utc::now(), app) {
                 Some(m) => println!("a {app} call now is: {} ({} to {}, {} invited)", m.title, m.starts_at.with_timezone(&chrono::Local).format("%-I:%M %p"), m.ends_at.with_timezone(&chrono::Local).format("%-I:%M %p"), m.attendees.len()),
                 None => println!("a {app} call now is no calendar meeting: the note keeps its date name"),

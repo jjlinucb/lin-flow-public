@@ -405,6 +405,19 @@ impl Service {
         })
     }
 
+    /// Today's and tomorrow's meetings for the Calendar section, each with the note that
+    /// recorded it. Reads the calendar when the last read is stale or `refresh` asks.
+    pub fn calendar_day(&self, refresh: bool) -> CalendarView {
+        if !self.ctx.settings().calendar_meetings {
+            return CalendarView { enabled: false, events: vec![], error: None };
+        }
+        let (events, error) = self.ctx.calendar.day(refresh);
+        let recorded: Vec<(String, String)> = self.ctx.notes.list().into_iter().filter_map(|n| Some((n.calendar?.event_id, n.id))).collect();
+        let now = chrono::Utc::now();
+        let shown = calendar_view_events(&events, &recorded, now, chrono::Local::now().date_naive());
+        CalendarView { enabled: true, events: shown, error }
+    }
+
     pub fn create_note(&self) -> Result<MeetingNote, String> {
         let note = self.ctx.notes.create(&MeetingNote::default_title(chrono::Local::now())).map_err(|e| e.to_string())?;
         self.ctx.emit(Event::Note { event: NoteEvent::Listed });
@@ -535,5 +548,84 @@ impl Service {
             }
             ToastAction::OpenNote { id } => Some(format!("note:{id}")),
         }
+    }
+}
+
+/// What the Calendar section shows.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarView {
+    /// "Name notes after the calendar meeting" is on.
+    pub enabled: bool,
+    pub events: Vec<CalendarEventView>,
+    /// Why the last read failed, if it did.
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEventView {
+    pub id: String,
+    pub title: String,
+    pub starts_at: chrono::DateTime<chrono::Utc>,
+    pub ends_at: chrono::DateTime<chrono::Utc>,
+    pub attendees: Vec<linflow_core::meeting::calendar::Attendee>,
+    pub video: Option<String>,
+    /// The note that recorded it, newest first when there are several.
+    pub note_id: Option<String>,
+    /// A call now would be tied to this meeting (`meeting_for_call`'s window).
+    pub now: bool,
+}
+
+/// The events that start on `today` or the day after, in order, each with its note. `recorded`
+/// pairs event ids with note ids, newest note first, as the list gives them.
+fn calendar_view_events(events: &[linflow_core::meeting::calendar::CalendarEvent], recorded: &[(String, String)], now: chrono::DateTime<chrono::Utc>, today: chrono::NaiveDate) -> Vec<CalendarEventView> {
+    use linflow_core::meeting::calendar::EARLY_MINUTES;
+    let mut shown: Vec<CalendarEventView> = events
+        .iter()
+        .filter(|e| {
+            let day = e.starts_at.with_timezone(&chrono::Local).date_naive();
+            day == today || Some(day) == today.succ_opt()
+        })
+        .map(|e| CalendarEventView {
+            id: e.id.clone(),
+            title: e.title.clone(),
+            starts_at: e.starts_at,
+            ends_at: e.ends_at,
+            attendees: e.attendees.clone(),
+            video: e.video.clone(),
+            note_id: recorded.iter().find(|(ev, _)| *ev == e.id).map(|(_, n)| n.clone()),
+            now: e.starts_at - chrono::Duration::minutes(EARLY_MINUTES) <= now && now < e.ends_at,
+        })
+        .collect();
+    shown.sort_by_key(|e| e.starts_at);
+    shown
+}
+
+#[cfg(test)]
+mod calendar_view_tests {
+    use super::*;
+    use chrono::{Local, TimeZone, Utc};
+    use linflow_core::meeting::calendar::CalendarEvent;
+
+    fn local(d: u32, h: u32, m: u32) -> chrono::DateTime<Utc> {
+        Local.with_ymd_and_hms(2026, 3, d, h, m, 0).unwrap().with_timezone(&Utc)
+    }
+
+    fn ev(id: &str, start: chrono::DateTime<Utc>) -> CalendarEvent {
+        CalendarEvent { id: id.into(), title: id.into(), starts_at: start, ends_at: start + chrono::Duration::minutes(30), attendees: vec![], video: None }
+    }
+
+    #[test]
+    fn today_and_tomorrow_in_order_with_their_notes() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        let events = [ev("late", local(2, 16, 0)), ev("yesterday", local(1, 22, 0)), ev("standup", local(2, 9, 0)), ev("tomorrow", local(3, 9, 0)), ev("later", local(4, 9, 0))];
+        let recorded = [("standup".to_string(), "note-2".to_string()), ("standup".to_string(), "note-1".to_string())];
+        let shown = calendar_view_events(&events, &recorded, local(2, 9, 5), today);
+        let ids: Vec<&str> = shown.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["standup", "late", "tomorrow"]);
+        assert_eq!(shown[0].note_id.as_deref(), Some("note-2"), "the newest note");
+        assert!(shown[0].now && !shown[1].now && !shown[2].now);
+        assert_eq!(shown[1].note_id, None);
     }
 }
