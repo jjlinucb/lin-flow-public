@@ -226,6 +226,16 @@ impl Dictation {
                     }
                     self.set_state(DictationState::Recording);
                     self.ctx.sound(Sound::Start);
+                    // After a long break the model may be swapped out. Page it back in on its own
+                    // thread while John talks, after the mic is already open.
+                    if self.ctx.engine.idle_for(engine::WARM_AFTER_IDLE) {
+                        let ctx = self.ctx.clone();
+                        std::thread::spawn(move || {
+                            if let Some(took) = ctx.engine.warm(&ctx.settings(), &ctx.dictionary.terms()) {
+                                log::info!("warm-up on the talk key: {:.2}s", took.as_secs_f64());
+                            }
+                        });
+                    }
                 }
                 Cmd::Release => {
                     if !pressed {
