@@ -62,6 +62,10 @@ impl Detection {
                 *self.stop_at.lock().unwrap() = None;
             }
             let mic_users = linflow_platform::mic_users();
+            // A call app on the microphone: read the calendar now, so it is in by the offer.
+            if self.ctx.settings().calendar_meetings && mic_users.iter().any(|u| linflow_core::meeting::detect::call_app_name(u).is_some()) {
+                self.ctx.calendar.refresh();
+            }
             if recording.is_some() {
                 self.meetings.saw_on_mic(&mic_users);
             }
@@ -76,14 +80,33 @@ impl Detection {
         log::info!("detect: {event:?}");
         match event {
             Detected::OfferToRecord { app, name } => {
-                if !self.ctx.settings().offer_meeting_notes {
-                    return;
+                let settings = self.ctx.settings();
+                let meeting = settings.calendar_meetings.then(|| self.ctx.calendar.meeting_for_call(&name)).flatten();
+                match (meeting, settings.record_calendar_meetings) {
+                    (Some(m), true) => match self.meetings.start(None, Some(&app)) {
+                        Ok(id) => {
+                            log::info!("detect: recording the calendar meeting on {name} without asking, as set");
+                            self.ctx.toast(
+                                Toast::new(format!("Recording {}", m.title), format!("{name} joined a meeting on your calendar. Click to open the note."))
+                                    .seconds(12.0)
+                                    .on_click(ToastAction::OpenNote { id })
+                                    .button("Stop", ToastAction::StopNote),
+                            );
+                        }
+                        Err(e) => self.ctx.toast(Toast::new("Could not start the note", e).warning()),
+                    },
+                    _ if !settings.offer_meeting_notes => {}
+                    (Some(m), false) => self.ctx.toast(
+                        Toast::new(format!("{} on {name}", m.title), "Record a meeting note? Click to start.")
+                            .seconds(20.0)
+                            .on_click(ToastAction::RecordMeeting { app, name }),
+                    ),
+                    (None, _) => self.ctx.toast(
+                        Toast::new(format!("{name} is using the microphone"), "Record a meeting note? Click to start.")
+                            .seconds(20.0)
+                            .on_click(ToastAction::RecordMeeting { app, name }),
+                    ),
                 }
-                self.ctx.toast(
-                    Toast::new(format!("{name} is using the microphone"), "Record a meeting note? Click to start.")
-                        .seconds(20.0)
-                        .on_click(ToastAction::RecordMeeting { app, name }),
-                );
             }
             Detected::CallEnded { app: _, name, grace } => {
                 let Some(id) = self.meetings.recording_id() else { return };

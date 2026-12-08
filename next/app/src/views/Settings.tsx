@@ -118,6 +118,8 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
         <h2>Notetaker</h2>
         <div class="group">
           <Toggle label="Offer to record when a call starts" help="When Zoom, Teams, Meet in a browser or another call app picks up the microphone." value={s.offerMeetingNotes} onChange={(v) => set("offerMeetingNotes", v)} />
+          <Toggle label="Name notes after the calendar meeting" help="When a call starts during a meeting on your Google Calendar, the note takes the meeting's name, time and invitees. Read with the gws command on this computer." value={s.calendarMeetings} onChange={(v) => set("calendarMeetings", v)} />
+          <Toggle label="Record calendar meetings without asking" help="Start the note as soon as the call app picks up the microphone during a calendar meeting, instead of offering. Make sure everyone on the call is fine being recorded." value={s.recordCalendarMeetings} onChange={(v) => set("recordCalendarMeetings", v)} />
           <Toggle label="Keep meeting audio files" help="About 115 MB per hour per side. The transcript, notes and summary are always kept." value={s.keepMeetingAudio} onChange={(v) => set("keepMeetingAudio", v)} />
           <Toggle label="Transcribe the recording again when a meeting ends" help="The live transcript keeps up by cutting every few seconds. Afterwards the saved audio is transcribed whole and replaces it." value={s.transcribeAfterMeeting} onChange={(v) => set("transcribeAfterMeeting", v)} />
           <Toggle label="Write running notes during a meeting" help="Every minute or so, a few bullets on what was just said." value={s.runningNotes} onChange={(v) => set("runningNotes", v)} />

@@ -59,6 +59,13 @@ pub struct Settings {
     pub launch_at_login: bool,
     /// Offer to record a meeting note when a call app starts using the microphone.
     pub offer_meeting_notes: bool,
+    /// Read the calendar to know which meeting a call is: the note takes its name and keeps its
+    /// time and who was invited. Needs the `gws` command signed in to Google Calendar; without it
+    /// nothing changes.
+    pub calendar_meetings: bool,
+    /// Start recording by itself, instead of offering, when a call app picks up the microphone
+    /// during a calendar meeting.
+    pub record_calendar_meetings: bool,
     #[serde(rename = "hudX", skip_serializing_if = "Option::is_none")]
     pub hud_x: Option<f64>,
     #[serde(rename = "hudY", skip_serializing_if = "Option::is_none")]
@@ -98,6 +105,8 @@ impl Default for Settings {
             open_window_at_launch: true,
             launch_at_login: false,
             offer_meeting_notes: true,
+            calendar_meetings: true,
+            record_calendar_meetings: false,
             hud_x: None,
             hud_y: None,
             ollama_model: crate::llm::OLLAMA_MODEL.into(),

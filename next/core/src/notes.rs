@@ -72,6 +72,9 @@ pub struct MeetingNote {
     /// The audio files Save Audio wrote, so a renamed note can take its files' names along.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_exports: Option<Vec<AudioExportRecord>>,
+    /// The calendar meeting this note recorded: when it was set for and who was invited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<crate::meeting::calendar::CalendarMeeting>,
 }
 
 /// A file Save Audio wrote, and the title its name came from.
@@ -141,6 +144,16 @@ impl MeetingNote {
             transcript_model: None,
             recovered: None,
             audio_exports: None,
+            calendar: None,
+        }
+    }
+
+    /// The title and, for a calendar meeting, who was invited: what the model is told the
+    /// meeting is, after "Meeting: ".
+    pub fn heading(&self) -> String {
+        match self.calendar.as_ref().and_then(|c| c.with_line()) {
+            Some(with) => format!("{}\n{with}", self.title),
+            None => self.title.clone(),
         }
     }
 

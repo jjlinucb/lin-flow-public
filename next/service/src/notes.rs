@@ -211,7 +211,7 @@ impl NoteWork {
                 match summary_model(&me.ctx) {
                     Ok(mut model) => {
                         let note = me.ctx.notes.load(&id);
-                        let title = note.as_ref().map(|n| n.title.clone()).unwrap_or_else(|| "Meeting".into());
+                        let title = note.as_ref().map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
                         me.status(&id, Some("Summarizing…".into()));
                         let me2 = me.clone();
                         let id2 = id.clone();
@@ -260,7 +260,7 @@ impl NoteWork {
         std::thread::spawn(move || {
             match summary_model(&me.ctx) {
                 Ok(mut model) => {
-                    let title = me.ctx.notes.load(&id).map(|n| n.title).unwrap_or_else(|| "Meeting".into());
+                    let title = me.ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
                     me.status(&id, Some("Catching up…".into()));
                     match summary::summarize(model.as_mut(), &transcript_text(&recent, true), &title, Kind::Recap, &mut |_| {}) {
                         Ok(text) => {
@@ -308,7 +308,7 @@ impl NoteWork {
             match summary_model(&me.ctx) {
                 Err(why) => me.error(why),
                 Ok(mut model) => {
-                    let title = me.ctx.notes.load(&id).map(|n| n.title).unwrap_or_else(|| "Meeting".into());
+                    let title = me.ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
                     let notes = me.ctx.notes.notes_text(&id);
                     let mut turns = me.ctx.notes.questions(&id);
                     // The local model's window holds the newest transcript and the latest
@@ -450,6 +450,24 @@ pub fn rename(ctx: &Context, id: &str, title: &str) -> Result<MeetingNote, Strin
     ctx.notes.save(&note).map_err(|e| e.to_string())?;
     ctx.emit(Event::Note { event: NoteEvent::Listed });
     Ok(note)
+}
+
+/// Ties a note to the calendar meeting it records: the meeting's time and invitees go in
+/// `calendar`, and a note still on the date title Lin Flow made up takes the meeting's name. A
+/// title John typed stays. Returns the note, or None when it is gone or was tied already.
+pub fn attach_calendar(ctx: &Context, id: &str, meeting: &linflow_core::meeting::calendar::CalendarEvent) -> Result<Option<MeetingNote>, String> {
+    let Some(mut note) = ctx.notes.load(id) else { return Ok(None) };
+    if note.calendar.is_some() {
+        return Ok(None);
+    }
+    note.calendar = Some(meeting.into());
+    if linflow_core::meeting::title::is_automatic(&note.title) {
+        note.title = meeting.title.clone();
+        follow(&mut note);
+    }
+    ctx.notes.save(&note).map_err(|e| e.to_string())?;
+    ctx.emit(Event::Note { event: NoteEvent::Listed });
+    Ok(Some(note))
 }
 
 /// Renames the audio files saved from a note to its title (`follow_title`).

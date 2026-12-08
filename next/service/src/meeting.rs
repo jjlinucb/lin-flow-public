@@ -217,9 +217,20 @@ impl Meetings {
             }
             (!a.named).then(|| (a.note_id.clone(), a.app.clone()))
         };
-        // The window titles are read outside the lock: Accessibility may take its half second.
         let Some((id, app)) = pending else { return };
         let apps: Vec<&str> = app.as_deref().into_iter().chain(users.iter().map(String::as_str)).collect();
+        // The calendar first: it names Zoom calls too, and brings the time and who was invited.
+        // Under the lock, for the same reason as the rename below; it reads no window.
+        {
+            let mut guard = self.active.lock().unwrap();
+            if let Some(a) = guard.as_mut().filter(|a| a.note_id == id) {
+                if name_after_calendar(&self.ctx, &id, &apps) {
+                    a.named = true;
+                    return;
+                }
+            }
+        }
+        // The window titles are read outside the lock: Accessibility may take its half second.
         // Renamed under the lock, so `stop` (which takes the recording out first, then saves the
         // note) never writes back a copy loaded before the rename.
         let rename_if_recording = |title: &str| {
@@ -268,6 +279,7 @@ impl Meetings {
         }
         let existing = note_id.and_then(|id| self.ctx.notes.load(id));
         let created = existing.is_none();
+        let mut named = false;
         let mut note = match existing {
             Some(n) => n,
             None => {
@@ -275,7 +287,10 @@ impl Meetings {
                     Some(name) => format!("{name} {}", MeetingNote::default_title(chrono::Local::now())),
                     None => MeetingNote::default_title(chrono::Local::now()),
                 };
-                self.ctx.notes.create(&title).map_err(|e| e.to_string())?
+                let created = self.ctx.notes.create(&title).map_err(|e| e.to_string())?;
+                // Started for a call during a calendar meeting: named after it from the start.
+                named = app.is_some_and(|a| name_after_calendar(&self.ctx, &created.id, &[a]));
+                if named { self.ctx.notes.load(&created.id).unwrap_or(created) } else { created }
             }
         };
         let id = note.id.clone();
@@ -378,7 +393,7 @@ impl Meetings {
             note_id: id.clone(),
             app: app.map(|a| a.to_lowercase()),
             work_call: app.is_some_and(linflow_core::meeting::detect::is_work_call),
-            named: false,
+            named,
             started: now,
             previous,
             io: io_tx,
@@ -781,7 +796,7 @@ fn running_notes_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
     // Anything already in the transcript (a note recorded a second time) counts as noted.
     let mut noted: HashSet<String> = ctx.notes.transcript(&id).into_iter().map(|s| s.id).collect();
     let mut last_pass = Instant::now();
-    let title = || ctx.notes.load(&id).map(|n| n.title).unwrap_or_else(|| "Meeting".into());
+    let title = || ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
     loop {
         let finishing = stop.load(Ordering::Relaxed);
         if !finishing {
@@ -843,7 +858,7 @@ fn tracker_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
     // A note recorded a second time: what was already said was tracked the first time.
     let mut read: HashSet<String> = ctx.notes.transcript(&id).into_iter().map(|s| s.id).collect();
     let mut last_pass = Instant::now();
-    let title = || ctx.notes.load(&id).map(|n| n.title).unwrap_or_else(|| "Meeting".into());
+    let title = || ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
     let mut final_passes = 0;
     loop {
         let last = stop.load(Ordering::Relaxed);
@@ -883,6 +898,25 @@ fn tracker_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
             return;
         }
     }
+}
+
+/// Ties note `id` to the calendar meeting a call app in `apps` (microphone users) is in, when
+/// the setting is on: the meeting's time and invitees, and its name unless John typed one.
+/// Returns whether a meeting was found, so the note's title is settled.
+fn name_after_calendar(ctx: &Context, id: &str, apps: &[&str]) -> bool {
+    if !ctx.settings().calendar_meetings {
+        return false;
+    }
+    let Some(meeting) = apps.iter().filter_map(|a| linflow_core::meeting::detect::call_app_name(a)).find_map(|name| ctx.calendar.meeting_for_call(name)) else {
+        return false;
+    };
+    // The meeting's name stays out of the log, which sessions read: meetings stay on the Mac.
+    match notes::attach_calendar(ctx, id, &meeting) {
+        Ok(Some(_)) => log::info!("meeting: tied the note to its calendar meeting ({} invited)", meeting.attendees.len()),
+        Ok(None) => {}
+        Err(e) => log::warn!("meeting: could not tie the note to its calendar meeting: {e}"),
+    }
+    true
 }
 
 /// Renames note `id` after the call when its title is still the date one Lin Flow made up and a
@@ -927,6 +961,58 @@ fn name_after_call(ctx: &Context, id: &str, apps: &[&str], titles: impl Fn(&str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_zoom_call_during_a_calendar_meeting_takes_its_name_and_people() {
+        use linflow_core::meeting::calendar::{Attendee, CalendarEvent};
+        let dir = std::env::temp_dir().join(format!("linflow-calendar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let events: crate::events::Sink = Arc::new(|_| {});
+        let ctx = Context::new(dir.clone(), events);
+        let now = chrono::Utc::now();
+        // An invented meeting under way, on Zoom, with two people invited.
+        ctx.calendar.set_events(vec![CalendarEvent {
+            id: "evt1".into(),
+            title: "Garden Stand-up".into(),
+            starts_at: now - chrono::Duration::minutes(2),
+            ends_at: now + chrono::Duration::minutes(28),
+            attendees: vec![
+                Attendee { name: Some("Pat Lee".into()), email: "pat@example.com".into(), organizer: true },
+                Attendee { name: None, email: "sam@example.com".into(), organizer: false },
+            ],
+            video: Some("Zoom".into()),
+        }]);
+        let zoom = ["com.johnlin.linflow.next", "us.zoom.xos"];
+
+        let note = ctx.notes.create("Zoom Meeting Nov 9, 11:01 AM").unwrap();
+        assert!(name_after_calendar(&ctx, &note.id, &zoom));
+        let saved = ctx.notes.load(&note.id).unwrap();
+        assert_eq!(saved.title, "Garden Stand-up");
+        let cal = saved.calendar.clone().unwrap();
+        assert_eq!((cal.event_id.as_str(), cal.attendees.len()), ("evt1", 2));
+        assert_eq!(saved.heading(), "Garden Stand-up\nWith: Pat Lee, sam", "the summary and tracker are told who was invited");
+        let json = std::fs::read_to_string(ctx.notes.folder(&note.id).join("note.json")).unwrap();
+        assert!(json.contains("\"startsAt\"") && json.contains("pat@example.com"), "{json}");
+
+        // A title John typed stays, and the meeting's time and people still come along.
+        let typed = ctx.notes.create("Pat and me").unwrap();
+        assert!(name_after_calendar(&ctx, &typed.id, &zoom));
+        let t = ctx.notes.load(&typed.id).unwrap();
+        assert_eq!(t.title, "Pat and me");
+        assert!(t.calendar.is_some());
+
+        // Dictation alone on the microphone is not a call.
+        let dictating = ctx.notes.create("Meeting Nov 9, 11:01 AM").unwrap();
+        assert!(!name_after_calendar(&ctx, &dictating.id, &["com.johnlin.linflow.next"]));
+        assert_eq!(ctx.notes.load(&dictating.id).unwrap().title, "Meeting Nov 9, 11:01 AM");
+
+        // With the setting off, the calendar is left alone.
+        ctx.settings.lock().unwrap().values.calendar_meetings = false;
+        let off = ctx.notes.create("Zoom Meeting Nov 9, 11:01 AM").unwrap();
+        assert!(!name_after_calendar(&ctx, &off.id, &zoom));
+        assert!(ctx.notes.load(&off.id).unwrap().calendar.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_dated_note_takes_the_calls_name_and_a_typed_one_stays() {

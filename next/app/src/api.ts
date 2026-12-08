@@ -85,6 +85,8 @@ export interface Settings {
   openWindowAtLaunch: boolean;
   launchAtLogin: boolean;
   offerMeetingNotes: boolean;
+  calendarMeetings: boolean;
+  recordCalendarMeetings: boolean;
   hudX?: number;
   hudY?: number;
   notesModel: string;

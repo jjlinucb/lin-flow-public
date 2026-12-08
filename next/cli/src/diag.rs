@@ -560,3 +560,22 @@ pub fn tracker_test(args: &[String]) {
     let n = seconds.len().max(1) as f64;
     eprintln!("[{}: {} passes, {:.1} s each on average, {:.1} s at most]", model.name(), seconds.len(), seconds.iter().sum::<f64>() / n, seconds.iter().cloned().fold(0.0, f64::max));
 }
+
+/// Reads the calendar the way the app does when a call starts, and says which meeting a call in
+/// `app` (default Zoom) would be tied to now. Prints to this terminal only; saves nothing.
+pub fn calendar_test(args: &[String]) {
+    let app = args.get(2).map(String::as_str).unwrap_or("Zoom");
+    match linflow_service::calendar::read_google() {
+        Ok(events) => {
+            println!("read {} timed events from twelve hours back to twelve ahead", events.len());
+            match linflow_core::meeting::calendar::meeting_for_call(&events, chrono::Utc::now(), app) {
+                Some(m) => println!("a {app} call now is: {} ({} to {}, {} invited)", m.title, m.starts_at.with_timezone(&chrono::Local).format("%-I:%M %p"), m.ends_at.with_timezone(&chrono::Local).format("%-I:%M %p"), m.attendees.len()),
+                None => println!("a {app} call now is no calendar meeting: the note keeps its date name"),
+            }
+        }
+        Err(e) => {
+            eprintln!("calendar: {e}");
+            std::process::exit(1);
+        }
+    }
+}

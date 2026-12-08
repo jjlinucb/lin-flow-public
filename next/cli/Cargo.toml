@@ -15,4 +15,5 @@ linflow-core = { path = "../core" }
 linflow-engine = { version = "0.1.0", path = "../engine" }
 linflow-platform = { version = "0.1.0", path = "../platform" }
 linflow-service = { version = "0.1.0", path = "../service" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde_json = "1"
