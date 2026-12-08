@@ -1,6 +1,6 @@
 // Toasts: what Lin Flow just learned, an offer to record a call, a countdown when a call ends,
 // a warning when a side goes quiet. Each floats above the pill for a few seconds and goes by
-// itself; clicking one does what it says. The window never takes focus: John is usually
+// itself, unless it waits for an answer; clicking one does what it says. The window never takes focus: John is usually
 // still typing.
 
 import { render } from "preact";
@@ -23,13 +23,12 @@ function Toasts() {
 
   useEffect(() => {
     const off = onEvent((e) => {
+      if (e.type === "toastWithdrawn") return dismiss(e.id);
       if (e.type !== "toast") return;
       const t = e.toast;
       setToasts((list) => [...list.filter((x) => x.title !== t.title), t].slice(-MAX));
-      timers.current.set(
-        t.id,
-        window.setTimeout(() => dismiss(t.id), t.seconds * 1000),
-      );
+      // 0 seconds: it waits for an answer, such as the offer to record a calendar meeting.
+      if (t.seconds > 0) timers.current.set(t.id, window.setTimeout(() => dismiss(t.id), t.seconds * 1000));
     });
     return () => {
       off.then((f) => f());

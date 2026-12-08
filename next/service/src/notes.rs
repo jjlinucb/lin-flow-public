@@ -447,6 +447,13 @@ pub fn attach_calendar(ctx: &Context, id: &str, meeting: &linflow_core::meeting:
     Ok(Some(note))
 }
 
+/// A new note for calendar meeting `meeting`, named after it with its time and invitees: the
+/// Calendar section's Start note, for a meeting John wants on record before any offer shows.
+pub fn create_for_meeting(ctx: &Context, meeting: &linflow_core::meeting::calendar::CalendarEvent) -> Result<MeetingNote, String> {
+    let note = ctx.notes.create(&MeetingNote::default_title(chrono::Local::now())).map_err(|e| e.to_string())?;
+    attach_calendar(ctx, &note.id, meeting)?.ok_or_else(|| "The new note went missing.".to_string())
+}
+
 /// Renames the audio files saved from a note to its title (`follow_title`).
 fn follow(note: &mut MeetingNote) {
     let Some(exports) = &note.audio_exports else { return };
@@ -507,6 +514,29 @@ mod tests {
         fn send(&self, _: &linflow_core::net::HttpRequest) -> Result<linflow_core::net::HttpResponse, linflow_core::net::NetError> {
             Ok(linflow_core::net::HttpResponse { status: 200, body: format!(r#"{{"models":[{}]}}"#, self.0).into_bytes() })
         }
+    }
+
+    #[test]
+    fn a_note_started_from_the_calendar_is_tied_to_its_meeting() {
+        use linflow_core::meeting::calendar::{Attendee, CalendarEvent};
+        let dir = std::env::temp_dir().join(format!("linflow-calnote-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let sink: Sink = Arc::new(|_| {});
+        let ctx = Context::new(dir.clone(), sink);
+        let at = chrono::Utc::now();
+        let meeting = CalendarEvent {
+            id: "ev1".into(),
+            title: "Design Review".into(),
+            starts_at: at,
+            ends_at: at + chrono::Duration::minutes(30),
+            attendees: vec![Attendee { email: "pat@example.com".into(), name: None, organizer: false }],
+            video: Some("Zoom".into()),
+        };
+        let note = create_for_meeting(&ctx, &meeting).unwrap();
+        let saved = ctx.notes.load(&note.id).unwrap();
+        assert_eq!(saved.title, "Design Review");
+        assert_eq!(saved.calendar.map(|c| c.event_id), Some("ev1".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

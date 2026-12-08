@@ -235,13 +235,15 @@ export type ToastAction =
   | { type: "keepRecording" }
   | { type: "stopNote" }
   | { type: "repairAudio" }
-  | { type: "openNote"; id: string };
+  | { type: "openNote"; id: string }
+  | { type: "dismiss" };
 
 export interface Toast {
   id: number;
   title: string;
   detail: string;
   warning: boolean;
+  /** 0 keeps it up until it is clicked or withdrawn. */
   seconds: number;
   action?: ToastAction | null;
   button?: [string, ToastAction] | null;
@@ -270,6 +272,7 @@ export type ServiceEvent =
   | { type: "dictionaryChanged" }
   | { type: "settingsChanged" }
   | { type: "toast"; toast: Toast }
+  | { type: "toastWithdrawn"; id: number }
   | { type: "note"; event: NoteEvent }
   | { type: "sync"; status: string }
   | { type: "hotkeyRecorded"; raw?: string | null; label?: string | null };

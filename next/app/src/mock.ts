@@ -267,6 +267,7 @@ class Mock {
       case "create_note":
         return r(note);
       case "start_note":
+      case "start_calendar_note":
         detail.recording = true;
         this.emit({ type: "note", event: { type: "recording", id: note.id, recording: true } });
         return r(note.id);

@@ -3,7 +3,9 @@
 //! ends, and alarms when one side of a recording goes silent.
 
 use crate::context::Context;
-use crate::events::{Toast, ToastAction};
+use crate::events::{Event, Toast, ToastAction};
+use linflow_core::meeting::calendar::CalendarEvent;
+use linflow_core::meeting::detect::call_app_name;
 use crate::meeting::Meetings;
 use linflow_core::meeting::detect::{Event as Detected, MeetingDetector, Observation, Tuning};
 use std::sync::{Arc, Mutex};
@@ -17,11 +19,13 @@ pub struct Detection {
     meetings: Arc<Meetings>,
     /// When the note for a call that ended stops, unless John keeps it going.
     stop_at: Mutex<Option<(Instant, String)>>,
+    /// The offer to record that is waiting for an answer: its toast and the call app it is for.
+    offer: Mutex<Option<(u64, String)>>,
 }
 
 impl Detection {
     pub fn start(ctx: Arc<Context>, meetings: Arc<Meetings>) -> Arc<Detection> {
-        let d = Arc::new(Detection { ctx, meetings, stop_at: Mutex::new(None) });
+        let d = Arc::new(Detection { ctx, meetings, stop_at: Mutex::new(None), offer: Mutex::new(None) });
         let me = d.clone();
         std::thread::Builder::new().name("linflow.detect".into()).spawn(move || me.run()).expect("detect thread");
         d
@@ -62,14 +66,33 @@ impl Detection {
                 *self.stop_at.lock().unwrap() = None;
             }
             let mic_users = linflow_platform::mic_users();
+            // An offer waiting for an answer goes once a note records or the call app lets go.
+            let withdrawn = {
+                let mut slot = self.offer.lock().unwrap();
+                match slot.as_ref() {
+                    Some((id, app)) if !offer_stands(app, &mic_users, recording.is_some()) => {
+                        let id = *id;
+                        *slot = None;
+                        Some(id)
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(id) = withdrawn {
+                self.ctx.emit(Event::ToastWithdrawn { id });
+            }
             // A call app on the microphone: read the calendar now, so it is in by the offer.
-            if self.ctx.settings().calendar_meetings && mic_users.iter().any(|u| linflow_core::meeting::detect::call_app_name(u).is_some()) {
+            let calendar = self.ctx.settings().calendar_meetings;
+            if calendar && mic_users.iter().any(|u| call_app_name(u).is_some()) {
                 self.ctx.calendar.refresh();
             }
+            // A call during a calendar meeting with a video link is expected: offered at once.
+            let calendar_meeting = calendar
+                && mic_users.iter().filter_map(|u| call_app_name(u)).any(|name| self.ctx.calendar.meeting_for_call(name).is_some_and(|m| m.video.is_some()));
             if recording.is_some() {
                 self.meetings.saw_on_mic(&mic_users);
             }
-            let observation = Observation { at: clock.elapsed().as_secs_f64(), mic_users, recording };
+            let observation = Observation { at: clock.elapsed().as_secs_f64(), mic_users, recording, calendar_meeting };
             for event in detector.observe(&observation) {
                 self.handle(event);
             }
@@ -96,16 +119,13 @@ impl Detection {
                         Err(e) => self.ctx.toast(Toast::new("Could not start the note", e).warning()),
                     },
                     _ if !settings.offer_meeting_notes => {}
-                    (Some(m), false) => self.ctx.toast(
-                        Toast::new(format!("{} on {name}", m.title), "Record a meeting note? Click to start.")
-                            .seconds(20.0)
-                            .on_click(ToastAction::RecordMeeting { app, name }),
-                    ),
-                    (None, _) => self.ctx.toast(
-                        Toast::new(format!("{name} is using the microphone"), "Record a meeting note? Click to start.")
-                            .seconds(20.0)
-                            .on_click(ToastAction::RecordMeeting { app, name }),
-                    ),
+                    (meeting, _) => {
+                        let toast = offer_toast(&app, &name, meeting.as_ref());
+                        if toast.seconds == 0.0 {
+                            *self.offer.lock().unwrap() = Some((toast.id, app.clone()));
+                        }
+                        self.ctx.toast(toast);
+                    }
                 }
             }
             Detected::CallEnded { app: _, name, grace } => {
@@ -133,5 +153,51 @@ impl Detection {
                 );
             }
         }
+    }
+}
+
+/// The offer to record a call. During a calendar meeting it waits for an answer: on 2026-12-08
+/// the 11:00 review's offer showed for its 20 seconds while John was joining, went, and the note
+/// started two minutes late by hand. Recording still waits for his click: the offer is where he
+/// agrees to record, and everyone on the call has to know.
+fn offer_toast(app: &str, name: &str, meeting: Option<&CalendarEvent>) -> Toast {
+    let record = ToastAction::RecordMeeting { app: app.into(), name: name.into() };
+    match meeting {
+        Some(m) => Toast::new(format!("{} on {name}", m.title), "Record a meeting note? Click to start.").until_answered().on_click(record).button("Not now", ToastAction::Dismiss),
+        None => Toast::new(format!("{name} is using the microphone"), "Record a meeting note? Click to start.").seconds(20.0).on_click(record),
+    }
+}
+
+/// Whether an offer for `app` still applies: no note is recording and the app holds the microphone.
+fn offer_stands(app: &str, mic_users: &[String], recording: bool) -> bool {
+    !recording && mic_users.iter().any(|u| u.eq_ignore_ascii_case(app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meeting() -> CalendarEvent {
+        let at = chrono::Utc::now();
+        CalendarEvent { id: "e".into(), title: "Review".into(), starts_at: at, ends_at: at, attendees: vec![], video: Some("Zoom".into()) }
+    }
+
+    #[test]
+    fn a_calendar_meetings_offer_waits_for_an_answer_and_still_asks() {
+        let t = offer_toast("us.zoom.xos", "Zoom", Some(&meeting()));
+        assert_eq!(t.seconds, 0.0, "stays up until answered");
+        assert_eq!(t.title, "Review on Zoom");
+        assert_eq!(t.action, Some(ToastAction::RecordMeeting { app: "us.zoom.xos".into(), name: "Zoom".into() }), "recording waits for the click");
+        assert_eq!(t.button, Some(("Not now".into(), ToastAction::Dismiss)));
+        let plain = offer_toast("us.zoom.xos", "Zoom", None);
+        assert_eq!(plain.seconds, 20.0, "a call off the calendar is offered as before");
+    }
+
+    #[test]
+    fn an_offer_is_withdrawn_once_a_note_records_or_the_call_lets_go() {
+        let zoom = vec!["us.zoom.xos".to_string()];
+        assert!(offer_stands("us.zoom.xos", &zoom, false));
+        assert!(!offer_stands("us.zoom.xos", &zoom, true), "a note started another way");
+        assert!(!offer_stands("us.zoom.xos", &[], false), "the call ended unanswered");
     }
 }

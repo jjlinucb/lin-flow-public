@@ -61,6 +61,8 @@ pub enum ToastAction {
     RepairAudio,
     /// Open the Notetaker at the note.
     OpenNote { id: String },
+    /// Close the toast and do nothing else: "Not now" on an offer that waits for an answer.
+    Dismiss,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -70,6 +72,7 @@ pub struct Toast {
     pub title: String,
     pub detail: String,
     pub warning: bool,
+    /// How long it stays up; 0 keeps it until it is clicked or withdrawn.
     pub seconds: f64,
     pub action: Option<ToastAction>,
     /// A second, quieter button, such as "Keep recording" beside a countdown.
@@ -90,6 +93,12 @@ impl Toast {
 
     pub fn seconds(mut self, s: f64) -> Toast {
         self.seconds = s;
+        self
+    }
+
+    /// Stays up until John answers it or the service withdraws it.
+    pub fn until_answered(mut self) -> Toast {
+        self.seconds = 0.0;
         self
     }
 
@@ -139,6 +148,8 @@ pub enum Event {
     DictionaryChanged,
     SettingsChanged,
     Toast { toast: Toast },
+    /// Take down toast `id` if it is still up: an offer that no longer applies.
+    ToastWithdrawn { id: u64 },
     Note { event: NoteEvent },
     Sync { status: String },
     /// Settings' Record button caught a talk key, or None when it was cancelled.

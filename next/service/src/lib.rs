@@ -428,6 +428,25 @@ impl Service {
         self.meetings.start(id, app)
     }
 
+    /// The Calendar section's Start note: a note for calendar event `event_id`, recording now.
+    /// John's click is the consent an offer would have asked for.
+    pub fn start_calendar_note(self: &Arc<Self>, event_id: &str) -> Result<String, String> {
+        if self.meetings.recording_id().is_some() {
+            return Err("Another meeting is recording. Stop it first.".into());
+        }
+        let (events, _) = self.ctx.calendar.day(false);
+        let meeting = events.into_iter().find(|e| e.id == event_id).ok_or("That meeting is no longer on your calendar.")?;
+        let note = notes::create_for_meeting(&self.ctx, &meeting)?;
+        // The call app on the microphone, if it is up, so the note stops when the call ends as
+        // an offered one does.
+        let app = linflow_platform::mic_users().into_iter().find(|u| linflow_core::meeting::detect::call_app_name(u).is_some());
+        self.meetings.start(Some(&note.id), app.as_deref()).inspect_err(|_| {
+            // Nothing was recorded into it: the empty note goes rather than sit in the list.
+            let _ = self.ctx.notes.delete(&note.id, |_| Err(std::io::Error::other("nothing to keep")));
+            self.ctx.emit(Event::Note { event: NoteEvent::Listed });
+        })
+    }
+
     pub fn stop_note(self: &Arc<Self>) -> Option<String> {
         self.meetings.stop(false)
     }
@@ -547,6 +566,7 @@ impl Service {
                 }
             }
             ToastAction::OpenNote { id } => Some(format!("note:{id}")),
+            ToastAction::Dismiss => None,
         }
     }
 }
