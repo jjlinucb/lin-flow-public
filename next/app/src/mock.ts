@@ -49,6 +49,8 @@ const settings: Settings = {
   openWindowAtLaunch: true,
   launchAtLogin: false,
   offerMeetingNotes: true,
+  calendarMeetings: true,
+  recordCalendarMeetings: false,
   notesModel: "qwen2.5:3b",
   ollamaHost: "http://127.0.0.1:11434",
 };

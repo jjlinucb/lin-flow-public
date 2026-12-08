@@ -22,6 +22,8 @@ pub struct Context {
     pub notes: NotesStore,
     pub engine: Arc<EngineSlot>,
     pub net: Arc<dyn Transport>,
+    /// The day's meetings, read when a call starts.
+    pub calendar: Arc<crate::calendar::Calendar>,
 }
 
 /// The talk key when none is set. Beside the installed Lin Flow, which answers to Fn on the Mac
@@ -50,6 +52,7 @@ impl Context {
             notes: NotesStore::new(&data_dir),
             engine: Arc::new(EngineSlot::default()),
             net: Arc::new(Ureq),
+            calendar: Arc::default(),
             data_dir,
             events,
         })
