@@ -298,14 +298,60 @@ const TRACKER_HEIGHT: f64 = 460.0;
 fn build_tracker(app: &AppHandle) -> tauri::Result<()> {
     let w = floating(app, "tracker", "tracker.html", TRACKER_WIDTH, TRACKER_HEIGHT)?;
     let _ = w.set_content_protected(true);
-    let (x, y, width, _) = screen(app);
-    let _ = w.set_position(LogicalPosition::new(x + width - TRACKER_WIDTH - 16.0, y + 48.0));
+    keep_tracker_on_screen(app, &w);
     Ok(())
+}
+
+/// A window's frame or a screen's usable area, in logical points: x, y, width, height.
+type Rect = (f64, f64, f64, f64);
+
+/// Where the tracker goes so all of it is on a screen John has now. It is placed once at launch,
+/// and a launch at login against one display arrangement left it above the top of another on
+/// 2026-12-09, frameless, so John could neither move nor close it. Kept where it is when it fits
+/// on the screen its top edge is on; moved inside that screen when partly off it; put back at
+/// its spot on the main screen (right edge, near the top) when its top edge is on no screen.
+/// Never taller than the screen, so the heading and the close button stay reachable.
+fn tracker_frame(window: Rect, screens: &[Rect], main: Rect) -> Rect {
+    const MARGIN: f64 = 16.0;
+    let (x, y, w, h) = window;
+    // The screen its top edge is on: the edge crosses the screen and sits inside its height.
+    let inside = |s: &&Rect| x < s.0 + s.2 && s.0 < x + w && y >= s.1 && y < s.1 + s.3;
+    let (screen, (x, y)) = match screens.iter().find(inside) {
+        Some(s) => (*s, (x, y)),
+        None => (main, (main.0 + main.2 - w - MARGIN, main.1 + 48.0)),
+    };
+    let (sx, sy, sw, sh) = screen;
+    let w = w.min(sw - 2.0 * MARGIN).max(1.0);
+    let h = h.min(sh - 2.0 * MARGIN).max(1.0);
+    let x = x.clamp(sx, (sx + sw - w).max(sx));
+    let y = y.clamp(sy, (sy + sh - h).max(sy));
+    (x, y, w, h)
+}
+
+/// Moves the tracker onto a screen when it is not wholly on one (`tracker_frame`).
+fn keep_tracker_on_screen(app: &AppHandle, w: &WebviewWindow) {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let area = |m: &tauri::Monitor| {
+        let (a, k) = (m.work_area(), m.scale_factor());
+        (a.position.x as f64 / k, a.position.y as f64 / k, a.size.width as f64 / k, a.size.height as f64 / k)
+    };
+    let screens: Vec<Rect> = monitors.iter().map(area).collect();
+    let main = screen(app);
+    let k = w.scale_factor().unwrap_or(1.0);
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else { return };
+    let now = (pos.x as f64 / k, pos.y as f64 / k, size.width as f64 / k, size.height as f64 / k);
+    let fit = tracker_frame(now, &screens, main);
+    if fit != now {
+        log::info!("tracker: moved onto the screen ({:.0},{:.0} {:.0}x{:.0} -> {:.0},{:.0} {:.0}x{:.0})", now.0, now.1, now.2, now.3, fit.0, fit.1, fit.2, fit.3);
+        let _ = w.set_size(LogicalSize::new(fit.2, fit.3));
+        let _ = w.set_position(LogicalPosition::new(fit.0, fit.1));
+    }
 }
 
 fn set_tracker_visible(app: &AppHandle, visible: bool) {
     if let Some(w) = app.get_webview_window("tracker") {
         if visible {
+            keep_tracker_on_screen(app, &w);
             panel::show(&w);
         } else {
             panel::hide(&w);
@@ -923,6 +969,41 @@ fn _state_is_used(_: DictationState) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Made-up screens: a 1512x982 laptop with a 37-point menu bar, and a display above it.
+    const LAPTOP: Rect = (0.0, 37.0, 1512.0, 945.0);
+    const ABOVE: Rect = (0.0, -1080.0, 1920.0, 1055.0);
+
+    #[test]
+    fn a_tracker_on_screen_stays_where_john_put_it() {
+        let w = (1100.0, 100.0, 320.0, 460.0);
+        assert_eq!(tracker_frame(w, &[LAPTOP], LAPTOP), w);
+        let on_upper = (200.0, -900.0, 320.0, 460.0);
+        assert_eq!(tracker_frame(on_upper, &[LAPTOP, ABOVE], LAPTOP), on_upper, "a second display is a place too");
+    }
+
+    #[test]
+    fn a_tracker_above_the_screen_comes_back_to_its_spot() {
+        // Placed on a display that is gone now: its top edge is on no screen.
+        let lost = (1500.0, -1000.0, 320.0, 460.0);
+        assert_eq!(tracker_frame(lost, &[LAPTOP], LAPTOP), (1512.0 - 320.0 - 16.0, 37.0 + 48.0, 320.0, 460.0));
+        // Above the menu bar of the only screen.
+        let high = (1100.0, -30.0, 320.0, 460.0);
+        let (_, y, _, _) = tracker_frame(high, &[LAPTOP], LAPTOP);
+        assert!(y >= 37.0, "{y}");
+    }
+
+    #[test]
+    fn a_tracker_hanging_off_an_edge_is_pulled_in_and_never_taller_than_the_screen() {
+        let off_right = (1400.0, 100.0, 320.0, 460.0);
+        assert_eq!(tracker_frame(off_right, &[LAPTOP], LAPTOP), (1512.0 - 320.0, 100.0, 320.0, 460.0));
+        let low = (1100.0, 800.0, 320.0, 460.0);
+        assert_eq!(tracker_frame(low, &[LAPTOP], LAPTOP), (1100.0, 37.0 + 945.0 - 460.0, 320.0, 460.0));
+        let tall = (1100.0, 100.0, 320.0, 1400.0);
+        let (_, y, _, h) = tracker_frame(tall, &[LAPTOP], LAPTOP);
+        assert_eq!(h, 945.0 - 32.0);
+        assert!(y >= 37.0 && y + h <= 37.0 + 945.0, "{y} {h}");
+    }
 
     #[test]
     fn the_call_tracker_can_be_brought_back_from_the_menu_bar_while_recording() {
