@@ -314,7 +314,9 @@ impl Meetings {
         let mut tracks = vec![Track::new(Source::System), Track::new(Source::Mic)];
         let (devices_stop, devices_stopped) = mpsc::channel::<()>();
         let watch_io = io_tx.clone();
-        std::thread::Builder::new().name("linflow.meeting.devices".into()).spawn(move || device_watch(watch_io, devices_stopped)).map_err(|e| e.to_string())?;
+        // The baseline is read before any source starts, so a switch while they start is seen.
+        let devices = (linflow_platform::mic::default_input_name(), linflow_platform::mic::default_output_name());
+        std::thread::Builder::new().name("linflow.meeting.devices".into()).spawn(move || device_watch(watch_io, devices_stopped, devices)).map_err(|e| e.to_string())?;
         let mut sources = Sources { mic: None, system: None, io: io_tx.clone(), _devices_stop: devices_stop };
         let mut started = vec![];
         let mut failed = vec![];
@@ -486,9 +488,7 @@ struct Sources {
 /// Asks Core Audio for the default input and output every 2 s and tells the io thread when one
 /// changes. On a thread of its own because a device query can hang inside the HAL during a
 /// device switch (2026-10-07): a hung query stops this watch, never the recording.
-fn device_watch(io: Sender<Io>, stopped: Receiver<()>) {
-    let mut input = linflow_platform::mic::default_input_name();
-    let mut output = linflow_platform::mic::default_output_name();
+fn device_watch(io: Sender<Io>, stopped: Receiver<()>, (mut input, mut output): (Option<String>, Option<String>)) {
     while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(Duration::from_secs(2)) {
         let now_input = linflow_platform::mic::default_input_name();
         if now_input != input {

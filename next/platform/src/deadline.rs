@@ -26,9 +26,11 @@ pub fn start_within<T: Send + 'static>(what: &str, limit: Duration, start: impl 
         .name("linflow.audio-start".into())
         .spawn(move || {
             let result = start();
-            // Under the lock, so the caller either takes the result or has already given up.
-            let gave_up = late.lock().map(|g| *g).unwrap_or(true);
-            if gave_up {
+            // Decided and sent under the lock, so the caller either takes the result or has
+            // already given up on it.
+            let guard = late.lock().unwrap_or_else(|e| e.into_inner());
+            if *guard {
+                drop(guard);
                 if result.is_ok() {
                     log::warn!("{name} started after it was given up on; stopping it");
                 }
@@ -53,16 +55,26 @@ pub fn start_within<T: Send + 'static>(what: &str, limit: Duration, start: impl 
     }
 }
 
+type Stop = Box<dyn FnOnce() + Send>;
+
 /// Runs `stop` on its own thread and waits up to `limit` for it. Returns whether it finished; one
 /// that did not keeps its thread, and the caller goes on without it.
 pub fn stop_within(what: &str, limit: Duration, stop: impl FnOnce() + Send + 'static) -> bool {
     let (tx, rx) = mpsc::channel::<()>();
+    // Shared so a thread that cannot be made still lets the stop run here, blocking but whole.
+    let job: Arc<Mutex<Option<Stop>>> = Arc::new(Mutex::new(Some(Box::new(stop))));
+    let theirs = job.clone();
     let spawned = std::thread::Builder::new().name("linflow.audio-stop".into()).spawn(move || {
-        stop();
+        if let Some(stop) = theirs.lock().ok().and_then(|mut j| j.take()) {
+            stop();
+        }
         let _ = tx.send(());
     });
     if spawned.is_err() {
-        return false;
+        if let Some(stop) = job.lock().ok().and_then(|mut j| j.take()) {
+            stop();
+        }
+        return true;
     }
     match rx.recv_timeout(limit) {
         Ok(()) => true,
