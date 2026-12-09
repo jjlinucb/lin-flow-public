@@ -9,6 +9,7 @@ pub mod mic;
 #[cfg(not(target_os = "macos"))]
 #[path = "other/mic.rs"]
 pub mod mic;
+pub mod deadline;
 pub mod sound;
 mod system;
 
