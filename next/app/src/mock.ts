@@ -43,6 +43,7 @@ const settings: Settings = {
   keepMeetingAudio: true,
   runningNotes: true,
   callTracker: true,
+  chatWithClaude: true,
   transcribeAfterMeeting: true,
   meetingUsesMicrophone: true,
   meetingUsesSystemAudio: true,
@@ -281,10 +282,18 @@ class Mock {
         this.emit({ type: "note", event: { type: "transcript", id: note.id } });
         return r(undefined);
       case "ask":
-        setTimeout(() => {
-          detail.questions.push({ question: a.question, answer: "Windows ships first and the Mac goes last, one computer at a time.", askedAt: new Date().toISOString() });
-          this.emit({ type: "note", event: { type: "answer", id: note.id } });
-        }, 600);
+        {
+          // Streams in a few words at a time, the way Claude's answer arrives.
+          const answer = "Windows ships first and the Mac goes last, one computer at a time.";
+          const words = answer.split(" ");
+          words.forEach((_, i) =>
+            setTimeout(() => this.emit({ type: "note", event: { type: "answering", id: note.id, text: words.slice(0, i + 1).join(" ") } }), 300 + i * 120),
+          );
+          setTimeout(() => {
+            detail.questions.push({ question: a.question, answer, by: "Claude Opus 5.5", askedAt: new Date().toISOString() });
+            this.emit({ type: "note", event: { type: "answer", id: note.id } });
+          }, 400 + words.length * 120);
+        }
         return r(undefined);
       default:
         return r(undefined);

@@ -148,7 +148,7 @@ pub mod questions {
         " Answer only from the transcript and his notes. Never invent a line, a quote, a timestamp, a name or a topic. When you quote, copy the words exactly with their [m:ss]. If the transcript does not cover what he asks, say so in one sentence.",
         " For \"now\" or \"right now\", answer from the last few lines, and when the status line says the transcript is behind, say by how much.",
         " Answer what he asked and stop. Add no suggestion, tip, advice or \"one thing to do better\" unless he asks for advice or feedback; when he asks how he is doing, be honest and specific about what he actually said.",
-        " If he asks about you or Lin Flow (what you are, what model, where his data goes, why you cannot tell voices apart), answer that, not the meeting: you run on the local model in the status line, through Ollama on his Mac, nothing leaves the Mac, and the transcript cannot tell remote voices apart.",
+        " If he asks about you or Lin Flow (what you are, what model, where his data goes, why you cannot tell voices apart), answer that, not the meeting, from the status line: which model you are and where his words go. Remote voices are one track unless a line carries a name from the call window.",
         " When he asks what a person is saying, or who they are, and the transcript does not name them as the speaker, say you cannot tell which voice in Others is theirs, then say what the last few lines are about. Never guess anyone's role or job.",
         " Be brief and concrete: he reads this while the call goes on.",
         crate::names_rule!()
@@ -158,7 +158,7 @@ pub mod questions {
     /// transcript trails the recording, so "she's talking right now" is answered as of the newest
     /// line and says how old that is.
     pub fn status_line(model: &str, live: Option<(f64, f64)>) -> String {
-        let mut s = format!("Status: you are {model}, running locally.");
+        let mut s = format!("Status: you are {}.", where_it_runs(model));
         if let Some((recording, newest)) = live {
             let behind = (recording - newest).max(0.0);
             s += &format!(" The call is live at {}; the newest transcript line is at {}", crate::notes::clock(recording), crate::notes::clock(newest));
@@ -167,10 +167,16 @@ pub mod questions {
         s
     }
 
-    pub fn prompt(title: &str, status: &str, transcript: &str, notes: &str, earlier: &[QuestionTurn], question: &str) -> String {
+    /// `running` is the call's running notes, the short rolling summary of what came before the
+    /// stretch of transcript the prompt has room for.
+    pub fn prompt(title: &str, status: &str, running: &str, transcript: &str, notes: &str, earlier: &[QuestionTurn], question: &str) -> String {
         let mut parts = vec![format!("Meeting: {title}")];
         if !status.is_empty() {
             parts.push(status.to_string());
+        }
+        let running = trim_ws_nl(running);
+        if !running.is_empty() {
+            parts.push(format!("Running notes on the call so far:\n{running}"));
         }
         parts.push(format!("Transcript so far:\n{}", if transcript.is_empty() { "(nothing yet)" } else { transcript }));
         let typed = trim_ws_nl(notes);
@@ -203,12 +209,22 @@ pub mod questions {
     /// 7b answered "what chat does this talk to?" from the meeting even when told not to.
     pub fn about_answer(model: &str, live: Option<(f64, f64)>) -> String {
         let mut s = format!(
-            "This is Lin Flow's call chat. It runs on {model} through Ollama on this Mac, and nothing you ask or anything from the call leaves the Mac. It reads the live transcript of this note: \"You\" is your microphone and \"Others\" is everyone else as one track, so it cannot tell remote voices apart."
+            "This is Lin Flow's call chat, and you are talking to {}. Your questions go to Claude Opus through your own Claude Code when it is signed in, and the newest part of the transcript goes with them to Anthropic, the same as your Claude chats; when it is not, qwen2.5:7b answers on this Mac and nothing leaves it. Running notes, the tracker and the summary always stay on this Mac. \"You\" is your microphone and \"Others\" is everyone else as one track, named only where Zoom's window shows who is talking.",
+            where_it_runs(model)
         );
         if let Some((recording, newest)) = live {
             s += &format!(" Right now the transcript reaches {} of {}.", crate::notes::clock(newest), crate::notes::clock(recording));
         }
         s
+    }
+
+    /// What a model is and where it runs, said the same way in the status line and the fixed answer.
+    pub fn where_it_runs(model: &str) -> String {
+        if model.starts_with("Claude") {
+            format!("{model}, reached through John's own Claude Code, so the question and the transcript in this prompt go to Anthropic like his Claude chats")
+        } else {
+            format!("{model}, running locally on John's Mac, so nothing leaves the Mac")
+        }
     }
 
     /// The invited person a question is about ("what is Pat saying?"), by first name, from the
@@ -541,8 +557,8 @@ mod tests {
 
     #[test]
     fn a_question_carries_the_conversation() {
-        let earlier = vec![QuestionTurn { question: "Who calls?".into(), answer: "Ted.".into(), asked_at: crate::notes::now() }];
-        let p = questions::prompt("Permit call", "", "", "  bring forms ", &earlier, "When?");
+        let earlier = vec![QuestionTurn { question: "Who calls?".into(), answer: "Ted.".into(), by: None, asked_at: crate::notes::now() }];
+        let p = questions::prompt("Permit call", "", "", "", "  bring forms ", &earlier, "When?");
         assert_eq!(p, "Meeting: Permit call\n\nTranscript so far:\n(nothing yet)\n\nJohn's notes:\nbring forms\n\nEarlier in this conversation:\nJohn: Who calls?\nYou: Ted.\n\nJohn asks: When?");
     }
 
@@ -592,8 +608,9 @@ mod tests {
 
     #[test]
     fn the_status_says_how_far_behind_the_transcript_is() {
-        assert_eq!(questions::status_line("qwen2.5:7b", None), "Status: you are qwen2.5:7b, running locally.");
-        assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally. The call is live at 2:10; the newest transcript line is at 2:05.");
+        assert_eq!(questions::status_line("qwen2.5:7b", None), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac.");
+        assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac. The call is live at 2:10; the newest transcript line is at 2:05.");
+        assert!(questions::status_line("Claude Opus 5.5", None).contains("go to Anthropic"));
         assert!(questions::status_line("qwen2.5:7b", Some((190.0, 125.0))).ends_with("so the transcript is about 65 s behind."));
     }
 
@@ -610,9 +627,9 @@ mod tests {
         assert!(questions::about_lin_flow("so what chat doe sthis talk to?") || questions::about_lin_flow("so what chat does this talk to?"));
         assert!(questions::about_lin_flow("Which model are you?"));
         assert!(!questions::about_lin_flow("what is Pat talking about?"));
-        let p = questions::prompt("Call", "", "", "", &[], "what model is this?");
+        let p = questions::prompt("Call", "", "", "", "", &[], "what model is this?");
         assert!(p.contains("This question is about you and Lin Flow"));
-        assert!(!questions::prompt("Call", "", "", "", &[], "what did Pat say?").contains("about you and Lin Flow"));
+        assert!(!questions::prompt("Call", "", "", "", "", &[], "what did Pat say?").contains("about you and Lin Flow"));
     }
 
     #[test]

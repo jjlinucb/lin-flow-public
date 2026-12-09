@@ -60,6 +60,8 @@ function Panel() {
   const [turns, setTurns] = useState<QuestionTurn[]>([]);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  // The answer so far while Claude writes it.
+  const [streaming, setStreaming] = useState<string | null>(null);
   const [heard, setHeard] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +80,10 @@ function Panel() {
       setTurns(d.questions);
       setAsking(d.asking);
       setHeard(d.segments.length > 0);
-      if (!d.asking) setPending(null);
+      if (!d.asking) {
+        setPending(null);
+        setStreaming(null);
+      }
       setRecording(d.recording);
       shown.current = { id: note, recording: d.recording };
     });
@@ -122,10 +127,12 @@ function Panel() {
         shown.current = { ...shown.current, recording: n.recording };
         if (n.recording) load(n.id);
       }
+      if (n.type === "answering" && n.id === shown.current.id) setStreaming(n.text);
       if (n.type === "answer" && n.id === shown.current.id) load(n.id);
       if (n.type === "error") {
         setError(n.text);
         setPending(null);
+        setStreaming(null);
         setAsking(false);
       }
     });
@@ -137,13 +144,14 @@ function Panel() {
   }, []);
 
   // The newest message in view, as a chat keeps it.
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, pending]);
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, pending, streaming]);
 
   const send = (question: string) => {
     const q = question.trim();
     if (!id || !q || asking) return;
     setError(null);
     setPending(q);
+    setStreaming(null);
     setAsking(true);
     setText("");
     call("ask", { id, question: q }).catch((e) => {
@@ -169,20 +177,27 @@ function Panel() {
       </div>
       <div class="chat-body">
         {turns.length === 0 && !pending ? (
-          <div class="chat-empty">{id ? "Ask about the call or for feedback. Answers come from what has been said so far, on this Mac." : "The chat opens with the next meeting note."}</div>
+          <div class="chat-empty">{id ? "Ask about the call or for feedback. Claude answers through your Claude Code, so your question and the newest part of the transcript go to Anthropic, like your Claude chats. Without it, the local model answers on this Mac." : "The chat opens with the next meeting note."}</div>
         ) : null}
         {turns.map((t) => (
           <div key={t.askedAt}>
             <div class="chat-msg mine">{shortQuestion(t.question)}</div>
             <div class="chat-msg">
               <Markdown text={t.answer} />
+              {t.by ? <div class="chat-by">{t.by}</div> : null}
             </div>
           </div>
         ))}
         {pending ? (
           <div>
             <div class="chat-msg mine">{shortQuestion(pending)}</div>
-            <div class="chat-msg thinking">Thinking…</div>
+            {streaming ? (
+              <div class="chat-msg">
+                <Markdown text={streaming} />
+              </div>
+            ) : (
+              <div class="chat-msg thinking">Thinking…</div>
+            )}
           </div>
         ) : null}
         {error ? <div class="chat-error">{error}</div> : null}

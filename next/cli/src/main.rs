@@ -267,7 +267,7 @@ fn cmd_ask(args: &[String]) {
         eprintln!("No Claude key is saved. Run scripts/setup-claude.sh once.");
         std::process::exit(1)
     };
-    let prompt = questions::prompt(&note.heading(), "", &transcript_text(&store.transcript(id), true), &store.notes_text(id), &[], &args[2..].join(" "));
+    let prompt = questions::prompt(&note.heading(), "", "", &transcript_text(&store.transcript(id), true), &store.notes_text(id), &[], &args[2..].join(" "));
     let t0 = std::time::Instant::now();
     match claude.ask(questions::SYSTEM, &prompt, 8000) {
         Ok(answer) => println!("{answer}"),

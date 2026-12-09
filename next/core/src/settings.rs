@@ -51,6 +51,9 @@ pub struct Settings {
     pub running_notes: bool,
     /// The call tracker: a panel beside the call with questions put to John and promises made.
     pub call_tracker: bool,
+    /// The call chat asks Claude through John's own Claude Code (`claude -p`), with the local
+    /// model as the fallback. Off, every answer comes from the local model.
+    pub chat_with_claude: bool,
     pub transcribe_after_meeting: bool,
     pub meeting_uses_microphone: bool,
     pub meeting_uses_system_audio: bool,
@@ -97,6 +100,7 @@ impl Default for Settings {
             keep_meeting_audio: true,
             running_notes: true,
             call_tracker: true,
+            chat_with_claude: true,
             transcribe_after_meeting: true,
             meeting_uses_microphone: true,
             meeting_uses_system_audio: true,

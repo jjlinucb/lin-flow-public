@@ -122,11 +122,12 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
           <Toggle label="Keep meeting audio files" help="About 115 MB per hour per side. The transcript, notes and summary are always kept." value={s.keepMeetingAudio} onChange={(v) => set("keepMeetingAudio", v)} />
           <Toggle label="Transcribe the recording again when a meeting ends" help="The live transcript keeps up by cutting every few seconds. Afterwards the saved audio is transcribed whole and replaces it." value={s.transcribeAfterMeeting} onChange={(v) => set("transcribeAfterMeeting", v)} />
           <Toggle label="Write running notes during a meeting" help="Every minute or so, a few bullets on what was just said." value={s.runningNotes} onChange={(v) => set("runningNotes", v)} />
-          <Toggle label="Show the call chat during a meeting" help="A chat at the edge of the screen: ask about the call or for feedback, answered on this Mac from what has been said so far. Share one window, not the whole screen, to keep it off the call. Reopen it from the menu bar." value={s.callTracker} onChange={(v) => set("callTracker", v)} />
+          <Toggle label="Show the call chat during a meeting" help="A chat at the edge of the screen: ask about the call or for feedback, answered from what has been said so far. Share one window, not the whole screen, to keep it off the call. Reopen it from the menu bar." value={s.callTracker} onChange={(v) => set("callTracker", v)} />
+          <Toggle label="Answer the call chat with Claude" help="Questions you type in the call chat go to Claude Opus through your own signed-in Claude Code, with the newest part of the transcript, so they reach Anthropic like your Claude chats. Running notes, the tracker and summaries stay on this Mac. Off, or when Claude Code is missing or slow, the local model answers." value={s.chatWithClaude} onChange={(v) => set("chatWithClaude", v)} />
           <div class="field">
             <span class="label">
               Claude
-              <span class="help">Meetings never use it: everything from a call stays on this computer. Only the command line's ask and summarize read this key.</span>
+              <span class="help">Meetings never use this key. Only the command line's ask and summarize read it. The call chat reaches Claude through Claude Code instead.</span>
             </span>
             <span class={view.claudeReady ? "" : "muted"}>{view.claudeReady ? "Key saved" : "No key"}</span>
           </div>

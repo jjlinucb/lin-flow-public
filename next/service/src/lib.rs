@@ -4,6 +4,7 @@
 //! returns quickly, and anything slow runs on a thread of its own.
 
 pub mod calendar;
+pub mod claude_code;
 pub mod command;
 pub mod context;
 pub mod detect;

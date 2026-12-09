@@ -204,6 +204,9 @@ pub fn transcript_text(segments: &[TranscriptSegment], timestamps: bool) -> Stri
 pub struct QuestionTurn {
     pub question: String,
     pub answer: String,
+    /// Which model answered ("Claude Opus 5.5", "qwen2.5:7b"), shown under the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     #[serde(serialize_with = "ser_date", deserialize_with = "de_date")]
     pub asked_at: DateTime<Utc>,
 }
