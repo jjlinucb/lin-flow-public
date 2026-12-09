@@ -1,6 +1,5 @@
-# Lin Flow Next: one codebase for the Mac and Windows, beside the Swift and C# apps until John
-# says cut over (REBUILD-PROMPT.md). A Rust core, OS shells in Rust, a TypeScript window, and
-# Tauri joining them. `rebuild/` holds the inventory, stack, architecture and verification notes.
+# Lin Flow Next, the Mac app since the 2026-10-24 cut-over. A Rust core, the Mac shell in Rust, a
+# TypeScript window, and Tauri joining them. `rebuild/` holds the inventory, stack, architecture and verification notes.
 [workspace]
 resolver = "2"
 members = ["core", "engine", "platform", "service", "cli", "app/src-tauri"]

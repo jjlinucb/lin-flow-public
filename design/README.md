@@ -1,4 +1,4 @@
-# Design reference — the Mac app, for the Windows port to copy
+# Design reference — the Mac app's look
 
 `mac/` is five screenshots of `/Applications/Lin Flow.app`, one per sidebar section, taken
 2026-09-19 from the running signed build at 1027x882 pt on a 2x display (so the PNGs are
@@ -6,7 +6,7 @@
 
 **Capture them with the window active.** The first pass here was taken while Chrome was
 frontmost and macOS drew the whole window in its inactive style: grey traffic lights, grey
-sidebar icons, grey labels. That is not the app's look, and a port built from it would come out
+sidebar icons, grey labels. That is not the app's look, and a window built from it would come out
 colorless — the sidebar icons are *blue*. `open -a "/Applications/Lin Flow.app"` first, capture,
 then hand focus back to whatever had it.
 
@@ -62,36 +62,28 @@ by the pill and by the label going semibold, not by the icon color.
 
 ## Type
 
-macOS sizes are points at 1x, which are device-independent pixels. Windows `Font` sizes are
-points at 96 dpi, so **multiply by 0.75** to get the same number of logical pixels, and lay the
-boxes out 1:1 (a 190 pt Mac sidebar is a 190 logical-pixel Windows sidebar, then through `Ui.S`).
+macOS sizes are points at 1x, which are device-independent pixels.
 
-| Role | macOS | Windows equivalent |
-|---|---|---|
-| Section header ("Words", "Auto cleanup") | 17 semibold | Segoe UI Semibold 12.75 |
-| Description under a header | 13 regular, `#808080` | Segoe UI 9.75 |
-| List row text | 13 regular | Segoe UI 9.75 |
-| Sidebar label | 13 (semibold when selected) | Segoe UI 9.75 |
-| Titlebar name / section | 13 bold / 11 regular | Segoe UI Bold 9.75 / 8.25 |
-| Badge | 11 | Segoe UI 8.25 |
+| Role | macOS |
+|---|---|
+| Section header ("Words", "Auto cleanup") | 17 semibold |
+| Description under a header | 13 regular, `#808080` |
+| List row text | 13 regular |
+| Sidebar label | 13 (semibold when selected) |
+| Titlebar name / section | 13 bold / 11 regular |
+| Badge | 11 |
 
 ## The seven pages
 
-| # | Section | Shape | Windows |
-|---|---|---|---|
-| 1 | Dictation | stats strip (total words, wpm, streak) + search, then dictations grouped under Today / Yesterday / a date, each row with per-row actions | yes — history exists |
-| 2 | Notetaker | three columns: sidebar, meeting list with "+ New", detail or an empty state | yes — `NotetakerTab` |
-| 3 | Dictionary | two columns: Words and Corrections, each an add-row then a hairline list; learned rules carry a grey "learned" badge and sort newest first | yes |
-| 4 | Snippets | header, a "New snippet" card with trigger + body, then the list or an empty state | **no Core support** |
-| 5 | Style | three selectable cards (None / Light / Medium), selected one gets a 2 pt accent border and a filled accent checkmark; then a "By app" section | **no Core support** |
-| 6 | Transforms | three columns: sidebar, transform list with "+ New", detail with Instructions and a Try-it box | **no Core support** |
-| 7 | Settings | grouped inset list: a bold group title, then a rounded card of rows, label left and control right, with grey footnote paragraphs between groups | yes |
-
-Snippets, Style and Transforms have no counterpart in `LinFlow.Core` — there is no `Snippets.cs`,
-no transform runner and no rewriter on the Windows side. They are not in the ported sidebar,
-because a section that cannot do anything is worse than an absent one. Style and Transforms would
-both need the rewrite path that Ollama already provides for running notes; Snippets is
-self-contained and would be the cheapest of the three to add.
+| # | Section | Shape |
+|---|---|---|
+| 1 | Dictation | stats strip (total words, wpm, streak) + search, then dictations grouped under Today / Yesterday / a date, each row with per-row actions |
+| 2 | Notetaker | three columns: sidebar, meeting list with "+ New", detail or an empty state |
+| 3 | Dictionary | two columns: Words and Corrections, each an add-row then a hairline list; learned rules carry a grey "learned" badge and sort newest first |
+| 4 | Snippets | header, a "New snippet" card with trigger + body, then the list or an empty state |
+| 5 | Style | three selectable cards (None / Light / Medium), selected one gets a 2 pt accent border and a filled accent checkmark; then a "By app" section |
+| 6 | Transforms | three columns: sidebar, transform list with "+ New", detail with Instructions and a Try-it box |
+| 7 | Settings | grouped inset list: a bold group title, then a rounded card of rows, label left and control right, with grey footnote paragraphs between groups |
 
 ## Patterns worth copying exactly
 
@@ -105,14 +97,3 @@ self-contained and would be the cheapest of the three to add.
 - **Buttons are grey rounded rects with no border**; the accent color is reserved for selection
   and icons.
 
-## What the Windows port does with this
-
-As of 2026-09-19 the Windows window follows this reference: `windows/LinFlow.App/Mac.cs` holds
-the tokens above as code, `MacControls.cs` holds the painted controls, and `Dashboard.cs` is the
-sidebar shell. The four sections it has are Dictation, Notetaker, Dictionary and Settings.
-
-It compiles and the 537 tests pass, both on the Mac — **and no part of it has ever drawn a
-pixel.** WinForms layout is exactly where this port has gone wrong before. When comparing on a
-real machine, go page by page against `mac/` and look first at the sidebar glyphs (they need
-Segoe Fluent Icons or Segoe MDL2 Assets) and at 200% scaling. `windows/NOTES.md` has the longer
-list under "The Mac's look, ported".

@@ -9,12 +9,10 @@ use std::path::{Path, PathBuf};
 
 /// 'stop' on the Mac: the audio hardware is not running.
 pub const MAC_NOT_RUNNING: i64 = 1_937_010_544;
-/// AUDCLNT_E_SERVICE_NOT_RUNNING on Windows.
-pub const WINDOWS_SERVICE_NOT_RUNNING: i64 = 0x8889_0010;
 
 /// Whether an error code from opening the microphone means the audio service is stuck.
 pub fn is_stuck(code: i64) -> bool {
-    code == MAC_NOT_RUNNING || code == WINDOWS_SERVICE_NOT_RUNNING || code == WINDOWS_SERVICE_NOT_RUNNING - (1 << 32)
+    code == MAC_NOT_RUNNING
 }
 
 /// Counts takes in a row that came back as pure digital silence. One can be a muted headset;
@@ -43,20 +41,11 @@ else
 fi
 ";
 
-pub const WINDOWS_SCRIPT: &str = "@echo off\r
-echo Restarting Windows audio for Lin Flow. Choose Yes when Windows asks.\r
-powershell -NoProfile -Command \"Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command Restart-Service -Name Audiosrv -Force'\"\r
-echo Done. Press the talk key and try again. You can close this window.\r
-pause\r
-";
-
-/// Writes the script where John can open it: `Restart Mac audio.command`, which Terminal runs,
-/// or `Restart Windows audio.cmd`.
-pub fn write_script(folder: &Path, windows: bool) -> std::io::Result<PathBuf> {
+/// Writes the script where John can open it: `Restart Mac audio.command`, which Terminal runs.
+pub fn write_script(folder: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
-    let (name, text) = if windows { ("Restart Windows audio.cmd", WINDOWS_SCRIPT) } else { ("Restart Mac audio.command", MAC_SCRIPT) };
-    let path = folder.join(name);
-    std::fs::write(&path, text)?;
+    let path = folder.join("Restart Mac audio.command");
+    std::fs::write(&path, MAC_SCRIPT)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -76,13 +65,13 @@ mod tests {
         assert!(s.record(true));
         assert!(!s.record(true), "said once per streak");
         assert!(!s.record(false));
-        assert!(is_stuck(1_937_010_544) && is_stuck(0x8889_0010_i64 - (1 << 32)) && !is_stuck(-50));
+        assert!(is_stuck(1_937_010_544) && !is_stuck(-50));
     }
 
     #[test]
     fn the_script_is_runnable() {
         let dir = crate::history::tests::tempdir();
-        let p = write_script(&dir, false).unwrap();
+        let p = write_script(&dir).unwrap();
         assert!(std::fs::read_to_string(&p).unwrap().contains("killall coreaudiod"));
         #[cfg(unix)]
         {

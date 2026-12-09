@@ -159,11 +159,11 @@ pub fn lowercase_terms(replacements: &[Replacement], glossary: &[String]) -> Has
     out
 }
 
-/// The English word list both apps use (BSD `web2`, 235,976 words), lowercased. The Mac reads
-/// it from `/usr/share/dict/words` and Windows embeds the same file; so does this crate.
+/// The English word list (BSD `web2`, 235,976 words), lowercased: the Mac's
+/// `/usr/share/dict/words`, embedded so every build reads the same words.
 pub static ENGLISH_WORDS: Lazy<HashSet<String>> = Lazy::new(|| word_set(include_str!("../../resources/words.txt")));
 
-/// One word a line, lowercased. A Windows checkout can end every line in "\r\n", and a word
+/// One word a line, lowercased. A checkout with CRLF line endings ends every line in "\r\n", and a word
 /// that kept its "\r" would match nothing, so no everyday word would be safe from a name.
 fn word_set(text: &str) -> HashSet<String> {
     text.lines().filter(|w| !w.is_empty()).map(super::unicode::lowercased).collect()

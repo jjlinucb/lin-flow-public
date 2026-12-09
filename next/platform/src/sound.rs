@@ -1,6 +1,5 @@
-//! The four sounds: ready, start, stop and error. The Mac plays its own system sounds as the
-//! Swift app did (Glass, Tink, Pop, Basso); Windows plays its speech on and off sounds, which the
-//! Windows app never had. Each call returns at once and the sound plays on its own.
+//! The four sounds: ready, start, stop and error, the Mac's own system sounds as the Swift app
+//! played them (Glass, Tink, Pop, Basso). Each call returns at once and the sound plays on its own.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sound {
@@ -51,30 +50,7 @@ mod imp {
     }
 }
 
-#[cfg(windows)]
-mod imp {
-    use super::Sound;
-    use windows::core::{w, PCWSTR};
-    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
-
-    fn file(sound: Sound) -> PCWSTR {
-        match sound {
-            Sound::Ready => w!("C:\\Windows\\Media\\Windows Notify System Generic.wav"),
-            Sound::Start => w!("C:\\Windows\\Media\\Speech On.wav"),
-            Sound::Stop => w!("C:\\Windows\\Media\\Speech Off.wav"),
-            Sound::Error => w!("C:\\Windows\\Media\\Windows Critical Stop.wav"),
-        }
-    }
-
-    pub fn play(sound: Sound) {
-        // A missing file plays nothing rather than the default beep.
-        unsafe {
-            let _ = PlaySoundW(file(sound), None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(target_os = "macos"))]
 mod imp {
     pub fn play(_sound: super::Sound) {}
 }

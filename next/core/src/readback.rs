@@ -1,8 +1,7 @@
 //! Reading back the field Lin Flow just pasted into, so a fix John types by hand can become a
 //! dictionary correction. This is the pure half: when to look, how to find the pasted phrase in
-//! what the field holds now, and the watch that decides when an edit has settled. Each platform
-//! reads the focused text element (Accessibility on the Mac, UI Automation on Windows) and hands
-//! the text to a `Watch`.
+//! what the field holds now, and the watch that decides when an edit has settled. The platform
+//! reads the focused text element through Accessibility and hands the text to a `Watch`.
 
 use crate::text::unicode::{count, graphemes, lowercased, split_graphemes, trim_ws_nl};
 use std::collections::HashSet;

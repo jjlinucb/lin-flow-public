@@ -4,16 +4,12 @@
 #   bash scripts/setup-typesafe.sh
 #
 # It asks for the key, hides it as you paste, asks Jev one tiny question with it, and saves it to
-# ~/.config/typesafe/key (readable by you only; on Windows, the one in your user profile) only if
-# the answer comes back. The key is never printed. Runs on the Mac's /bin/bash 3.2 and in Git Bash.
+# ~/.config/typesafe/key (readable by you only) only if the answer comes back. The key is never
+# printed. Runs on the Mac's /bin/bash 3.2.
 
 set -u
-# Where scripts/test-plan.py looks. On Windows, Python's ~ is the user profile, while Git Bash's
-# $HOME on John's machines is his home share, //fileserver/share, so there the key goes in the
-# profile.
-home=$HOME
-if [ -n "${USERPROFILE:-}" ] && command -v cygpath >/dev/null 2>&1; then home=$(cygpath -u "$USERPROFILE"); fi
-file="$home/.config/typesafe/key"
+# Where scripts/test-plan.py looks.
+file="$HOME/.config/typesafe/key"
 api="https://api.typesafe.ai/v1/systemone"
 
 echo

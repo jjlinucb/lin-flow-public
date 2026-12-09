@@ -67,9 +67,8 @@ pub fn preferred_format() -> Format {
 /// The `lame` program: Homebrew's first, since an app opened from the Finder or at login gets a
 /// PATH without /opt/homebrew/bin, then the PATH.
 pub fn lame() -> Option<PathBuf> {
-    let exe = if cfg!(windows) { "lame.exe" } else { "lame" };
     let fixed = ["/opt/homebrew/bin/lame", "/usr/local/bin/lame"].map(PathBuf::from);
-    let on_path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).map(|d| d.join(exe)).collect()).unwrap_or_default();
+    let on_path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).map(|d| d.join("lame")).collect()).unwrap_or_default();
     fixed.into_iter().chain(on_path).find(|p| p.is_file())
 }
 
@@ -333,11 +332,6 @@ impl Sink {
                     .stdin(Stdio::piped())
                     .stdout(Stdio::null())
                     .stderr(Stdio::piped());
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-                }
                 Ok(Sink::Mp3(Some(cmd.spawn().map_err(|e| format!("LAME did not start: {e}"))?)))
             }
         }

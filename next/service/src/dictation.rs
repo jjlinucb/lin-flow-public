@@ -78,10 +78,10 @@ pub fn looks_like_prompt_echo(text: &str, glossary: &[String], peak: f32) -> boo
 }
 
 /// Whether an audio error is the computer's audio service being wedged rather than a missing
-/// device: the Mac's "not running" status, or Windows' audio service being down.
+/// device: the Mac's "not running" status.
 pub fn looks_stuck(error: &str) -> bool {
     let e = error.to_lowercase();
-    ["1937010544", "notrunning", "not running", "0x88890010", "-2004287472", "service_not_running"].iter().any(|k| e.contains(k))
+    ["1937010544", "notrunning", "not running"].iter().any(|k| e.contains(k))
 }
 
 fn rounded(x: f64, places: f64) -> f64 {
@@ -330,9 +330,8 @@ impl Dictation {
     }
 
     fn audio_stuck(&self) {
-        let what = if cfg!(windows) { "Windows audio looks stuck" } else { "The Mac's audio looks stuck" };
         self.ctx.toast(
-            Toast::new(what, "Click to restart it. It asks for your password, and dictation works again a few seconds later.")
+            Toast::new("The Mac's audio looks stuck", "Click to restart it. It asks for your password, and dictation works again a few seconds later.")
                 .warning()
                 .seconds(15.0)
                 .on_click(ToastAction::RepairAudio),
@@ -628,7 +627,6 @@ mod tests {
     #[test]
     fn stuck_audio_is_recognized_by_its_codes() {
         assert!(looks_stuck("The requested device is no longer available. 1937010544"));
-        assert!(looks_stuck("AUDCLNT_E_SERVICE_NOT_RUNNING (0x88890010)"));
         assert!(!looks_stuck("No microphone is connected."));
     }
 }

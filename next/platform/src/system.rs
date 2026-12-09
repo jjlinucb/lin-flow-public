@@ -1,11 +1,8 @@
 //! Two small facts about the computer: its name, and the free space on the disk under a folder.
 
-/// This computer's name, for a sync.env that does not give one: the Windows computer name, or
-/// the host name without the Mac's ".local".
+/// This computer's name, for a sync.env that does not give one: the host name without the Mac's
+/// ".local".
 pub fn computer_name() -> String {
-    if let Ok(name) = std::env::var("COMPUTERNAME") {
-        return name;
-    }
     #[cfg(unix)]
     {
         let mut buf = [0u8; 256];
@@ -30,18 +27,6 @@ mod imp {
         let c = std::ffi::CString::new(path.to_string_lossy().as_bytes()).ok()?;
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
         (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
-    }
-}
-
-#[cfg(windows)]
-mod imp {
-    use windows::core::HSTRING;
-    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-
-    pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
-        let mut free = 0u64;
-        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(path.as_os_str()), Some(&mut free), None, None) }.ok()?;
-        Some(free)
     }
 }
 

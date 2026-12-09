@@ -1,5 +1,9 @@
 # Inventory: everything Lin Flow does today
 
+> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
+> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
+> has them. Read what follows as the record of how the rebuild was planned.
+
 **Updated:** 2026-10-23. **Status:** reviewed. Written after the build started, since John said
 to keep building. Every decision made without him was marked **Decide**, with the choice taken.
 John approved all five on 2026-10-23 ("sure let's build all these"); each now says **Decided**.
