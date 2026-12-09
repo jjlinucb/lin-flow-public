@@ -226,7 +226,7 @@ A `git pull` on its own changes nothing about the installed app. The rebuild rep
 | Suite | Command | Runs on |
 |---|---|---|
 | Swift selftest | `swift build && .build/debug/LinFlow selftest` | macOS only |
-| Rust rebuild | `cd next && cargo test --workspace` | macOS (Linux without the app crate) |
+| Rust rebuild | `cd next/app && npm ci && npm run build`, then `cd next && cargo test --workspace` (the app embeds the built window) | macOS; Linux with `--exclude lin-flow-next` |
 | Rebuild's window | `cd next/app && npm ci && npm test` | Anywhere with Node 22 |
 
 The Swift app has no XCTest target because the Command Line Tools ship without XCTest, so `linflow selftest` is the test suite. The Rust app crate is left out on Linux because it needs WebKitGTK. Everything under it builds against the platform crate's stand-ins. `.github/workflows/` runs all of these.

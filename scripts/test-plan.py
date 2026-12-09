@@ -65,7 +65,7 @@ LIVE = [
      "the Mac dashboard window, its SwiftUI views, Settings, the menu bar menu, the pill"),
     ("live:mac-install", "Mac", "Install with next/scripts/mac-build.sh --install and confirm the grants and the Fn tap survive",
      "the Mac build and install: mac-build.sh, signing, tauri.conf.json, Cargo.toml, the app crate"),
-    ("live:shared-totals", "all three", "Dictate, then look for this computer's row in the Supabase table",
+    ("live:shared-totals", "Mac", "Dictate, then look for this computer's row in the Supabase table",
      "the shared word totals: next/core/src/sync, setup-sync.sh, sync-schema.sql, sync.env"),
     ("live:shared-dictionary", "Mac", "Add a word in the Dictionary, then look for its row in Supabase within ten minutes",
      "the shared dictionary: next/core/src/sync/dictionary.rs, vocab.txt, replacements.txt, dictionary-sync.json, dictionary-schema.sql"),

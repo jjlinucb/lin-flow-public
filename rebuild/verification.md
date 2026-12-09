@@ -1,5 +1,9 @@
 # Verification: how an agent alone knows each area is right
 
+> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
+> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
+> has them. Read what follows as the record of how the rebuild was planned.
+
 **Updated:** 2026-10-02. **Status:** in use, for John's review. The laws at the end need his
 verdict, one by one.
 

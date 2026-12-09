@@ -1,5 +1,9 @@
 # Architecture: one core, two thin shells
 
+> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
+> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
+> has them. Read what follows as the record of how the rebuild was planned.
+
 **Updated:** 2026-10-02. **Status:** built, for John's review.
 
 Everything Lin Flow decides is written once, in a core with no system calls. What each system does

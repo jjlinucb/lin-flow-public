@@ -1,7 +1,6 @@
 -- Lin Flow shared dictionary: one row per term in vocab.txt and per rule in replacements.txt,
 -- across every computer. Sources/LinFlowCore/DictionarySync.swift and next/core/src/sync/dictionary.rs
--- write it;
--- SYNC-PLAN.md has the design.
+-- write it. SYNC-PLAN.md has the design.
 --
 -- Terms and corrections only: no transcript, audio or app name. A deletion is a row marked
 -- deleted, not a deleted row, so it reaches the computers that still have the entry.
