@@ -78,7 +78,7 @@ pub trait NoteModel {
 #[macro_export]
 macro_rules! names_rule {
     () => {
-        " When the meeting has a \"With:\" line, those are the people invited: a name in the transcript that sounds like one of them is that person misheard, so write it the way the invited list spells it. Write people by name, never by an email address. \"Others\" is every remote voice mixed into one track, so credit something to a person only when the words make it clear (someone addresses them by name and they answer, or they name themselves); otherwise write \"someone\" or \"the team\". Never say that a person has not spoken."
+        " When the meeting has a \"With:\" line, those are the people invited: a name in the transcript that sounds like one of them is that person misheard, so write it the way the invited list spells it. Write people by name, never by an email address. \"Others\" is every remote voice mixed into one track, so credit something to a person only when the words make it clear (someone addresses them by name and they answer, or they name themselves); otherwise write \"someone\" or \"the team\". A line whose speaker is a name rather than \"Others\" was placed by the call window, so trust it. Never say that a person has not spoken."
     };
 }
 

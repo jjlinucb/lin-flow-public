@@ -191,7 +191,7 @@ impl NoteWork {
     /// The write-up: summary, decisions, action items, open questions. `recap_after` shows the
     /// end-of-call recap once it is written, the proof that both sides were heard.
     pub fn summarize(self: &Arc<Self>, id: &str, recap_after: bool) {
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         if segments.is_empty() {
             if recap_after {
                 self.show_recap(id);
@@ -245,7 +245,7 @@ impl NoteWork {
 
     /// "What did I miss": a few bullets on the last `minutes`, put above the summary.
     pub fn recap(self: &Arc<Self>, id: &str, minutes: f64) {
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         let latest = segments.last().map(|s| s.end).unwrap_or(0.0);
         let recent: Vec<TranscriptSegment> = segments.into_iter().filter(|s| s.end >= latest - minutes * 60.0).collect();
         if recent.is_empty() {
@@ -312,7 +312,7 @@ impl NoteWork {
                     let title = note.as_ref().map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
                     let notes = me.ctx.notes.notes_text(&id);
                     let mut turns = me.ctx.notes.questions(&id);
-                    let segments = me.ctx.notes.transcript(&id);
+                    let segments = me.ctx.notes.transcript_named(&id);
                     // During a call: how far into it John is, and where the transcript has got to.
                     let live = note.as_ref().filter(|n| n.ended_at.is_none()).map(|n| {
                         let recording = (linflow_core::notes::now() - n.created_at).num_milliseconds() as f64 / 1000.0;
@@ -502,7 +502,8 @@ pub fn relabel(ctx: &Context, id: &str, from: &str, to: &str) -> Result<(), Stri
     if to.is_empty() || from == to {
         return Ok(());
     }
-    let mut segments = ctx.notes.transcript(id);
+    // The names the call window gave are what John sees, so they are what he renames.
+    let mut segments = ctx.notes.transcript_named(id);
     let mut changed = 0;
     for s in segments.iter_mut().filter(|s| s.speaker == from) {
         s.speaker = to.to_string();

@@ -19,6 +19,11 @@ pub fn trusted(prompt: bool) -> bool {
 
 pub use ax::window_titles;
 
+/// Who the call window shows: John's name in the call app and its video tiles.
+pub fn call_glance() -> Option<(Option<String>, Vec<linflow_core::meeting::speakers::Tile>)> {
+    ax::zoom_glance()
+}
+
 pub fn frontmost_app() -> Option<App> {
     ax::frontmost_app().map(|(pid, id, name)| App { pid: pid as u32, id, name })
 }

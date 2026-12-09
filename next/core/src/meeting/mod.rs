@@ -10,6 +10,7 @@ pub mod live;
 pub mod merge;
 pub mod regions;
 pub mod running;
+pub mod speakers;
 pub mod summary;
 pub mod title;
 pub mod tracker;

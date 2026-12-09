@@ -218,11 +218,11 @@ pub mod questions {
         invited.iter().map(String::as_str).find(|name| name.split_whitespace().next().is_some_and(|first| first.chars().count() > 1 && q.contains(&first.to_lowercase())))
     }
 
-    /// Whether `name`'s first name comes up in the transcript's lines since `since` seconds: the
-    /// only way the transcript can tie a remote voice to a person.
+    /// Whether `name` comes up in the transcript's lines since `since` seconds, said aloud or as a
+    /// line's speaker from the call window.
     pub fn named_lately(name: &str, segments: &[crate::notes::TranscriptSegment], since: f64) -> bool {
         let first = name.split_whitespace().next().unwrap_or(name).to_lowercase();
-        segments.iter().filter(|s| s.end >= since).any(|s| words(&s.text).contains(&first))
+        segments.iter().filter(|s| s.end >= since).any(|s| words(&s.text).contains(&first) || s.speaker.to_lowercase().split_whitespace().next() == Some(first.as_str()))
     }
 
     /// What the chat says first when John asks about someone the transcript cannot pick out; the
@@ -624,6 +624,8 @@ mod tests {
         let segs = call();
         assert!(questions::named_lately("Pat Lee", &segs, 0.0), "Pat is named at 1:55");
         assert!(!questions::named_lately("Pat Lee", &segs, 121.0), "but not since 2:01");
+        let named = vec![crate::notes::TranscriptSegment::new(130.0, 133.0, "Pat Lee", "Sounds good.")];
+        assert!(questions::named_lately("Pat Lee", &named, 121.0), "a line the call window named counts");
         assert!(questions::cannot_tell("Pat Lee").starts_with("I can't tell which voice is Pat's"));
         assert!(questions::about_answer("qwen2.5:7b", Some((130.0, 125.0))).contains("reaches 2:05 of 2:10"));
     }

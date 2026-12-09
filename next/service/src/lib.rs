@@ -385,7 +385,7 @@ impl Service {
 
     pub fn note(&self, id: &str) -> Option<NoteDetail> {
         let note = self.ctx.notes.load(id)?;
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         let recording = self.meetings.recording_id().as_deref() == Some(id);
         Some(NoteDetail {
             speakers: notes::speakers(&segments),
