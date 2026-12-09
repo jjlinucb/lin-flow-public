@@ -40,11 +40,23 @@ pub struct Attendee {
 }
 
 impl Attendee {
-    /// The name to show or prompt with: the calendar's name, else the address before the @.
-    pub fn label(&self) -> &str {
+    /// The name to show or prompt with: the calendar's name, else the address before the @ made
+    /// into a name ("pat.lee" is "Pat Lee"), so a summary never credits someone by address.
+    pub fn label(&self) -> String {
         match self.name.as_deref().map(str::trim) {
-            Some(n) if !n.is_empty() => n,
-            _ => self.email.split('@').next().unwrap_or(&self.email),
+            Some(n) if !n.is_empty() => n.to_string(),
+            _ => {
+                let local = self.email.split('@').next().unwrap_or(&self.email);
+                let words: Vec<String> = local
+                    .split(['.', '_', '-'])
+                    .filter(|w| !w.is_empty())
+                    .map(|w| {
+                        let mut c = w.chars();
+                        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+                    })
+                    .collect();
+                if words.is_empty() { local.to_string() } else { words.join(" ") }
+            }
         }
     }
 }
@@ -76,7 +88,7 @@ impl CalendarMeeting {
         if self.attendees.is_empty() {
             return None;
         }
-        let names: Vec<&str> = self.attendees.iter().take(HEADING_NAMES).map(Attendee::label).collect();
+        let names: Vec<String> = self.attendees.iter().take(HEADING_NAMES).map(Attendee::label).collect();
         let more = self.attendees.len().saturating_sub(HEADING_NAMES);
         Some(if more > 0 { format!("With: {} and {more} more", names.join(", ")) } else { format!("With: {}", names.join(", ")) })
     }
@@ -268,9 +280,9 @@ mod tests {
     fn the_prompt_heading_names_who_was_invited() {
         let mut m = CalendarMeeting::from(&event("x", (9, 0), (9, 30), 2, Some("Zoom")));
         m.attendees[0].name = Some("Pat Lee".into());
-        assert_eq!(m.with_line().as_deref(), Some("With: Pat Lee, person1"));
+        assert_eq!(m.with_line().as_deref(), Some("With: Pat Lee, Person1"));
         let big = CalendarMeeting::from(&event("all", (9, 0), (10, 0), 20, None));
-        assert!(big.with_line().unwrap().ends_with("person14 and 5 more"));
+        assert!(big.with_line().unwrap().ends_with("Person14 and 5 more"));
         assert_eq!(CalendarMeeting::from(&event("solo", (9, 0), (10, 0), 0, Some("Zoom"))).with_line(), None);
     }
 
@@ -289,5 +301,14 @@ mod tests {
         assert_eq!(video_service("https://teams.microsoft.com/l/meetup-join/x"), Some("Teams"));
         assert_eq!(video_service("meet.google.com/abc"), Some("Meet"));
         assert_eq!(video_service("Room 4, second floor"), None);
+    }
+
+    #[test]
+    fn an_attendee_without_a_name_is_named_from_the_address_not_by_it() {
+        let a = |email: &str| Attendee { name: None, email: email.into(), organizer: false };
+        assert_eq!(a("pat.lee@example.com").label(), "Pat Lee");
+        assert_eq!(a("j_roe@example.com").label(), "J Roe");
+        assert_eq!(a("sam@example.com").label(), "Sam");
+        assert_eq!(Attendee { name: Some(" Pat Lee ".into()), email: "x@example.com".into(), organizer: false }.label(), "Pat Lee");
     }
 }

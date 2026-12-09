@@ -979,7 +979,7 @@ mod tests {
         assert_eq!(saved.title, "Garden Stand-up");
         let cal = saved.calendar.clone().unwrap();
         assert_eq!((cal.event_id.as_str(), cal.attendees.len()), ("evt1", 2));
-        assert_eq!(saved.heading(), "Garden Stand-up\nWith: Pat Lee, sam", "the summary and tracker are told who was invited");
+        assert_eq!(saved.heading(), "Garden Stand-up\nWith: Pat Lee, Sam", "the summary and tracker are told who was invited");
         let json = std::fs::read_to_string(ctx.notes.folder(&note.id).join("note.json")).unwrap();
         assert!(json.contains("\"startsAt\"") && json.contains("pat@example.com"), "{json}");
 

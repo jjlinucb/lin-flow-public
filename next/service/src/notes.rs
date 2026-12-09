@@ -308,21 +308,49 @@ impl NoteWork {
             match summary_model(&me.ctx) {
                 Err(why) => me.error(why),
                 Ok(mut model) => {
-                    let title = me.ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
+                    let note = me.ctx.notes.load(&id);
+                    let title = note.as_ref().map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
                     let notes = me.ctx.notes.notes_text(&id);
                     let mut turns = me.ctx.notes.questions(&id);
+                    let segments = me.ctx.notes.transcript(&id);
+                    // During a call: how far into it John is, and where the transcript has got to.
+                    let live = note.as_ref().filter(|n| n.ended_at.is_none()).map(|n| {
+                        let recording = (linflow_core::notes::now() - n.created_at).num_milliseconds() as f64 / 1000.0;
+                        (recording, segments.last().map(|s| s.end).unwrap_or(0.0))
+                    });
+                    let status = llm::questions::status_line(&model.name(), live);
+                    let invited: Vec<String> = note.as_ref().and_then(|n| n.calendar.as_ref()).map(|c| c.attendees.iter().map(|a| a.label()).collect()).unwrap_or_default();
+                    let newest = segments.last().map(|s| s.end).unwrap_or(0.0);
+                    // What the model is asked, and what goes before its answer.
+                    let (asked, lead) = if llm::questions::about_lin_flow(&q) {
+                        turns.push(QuestionTurn { question: q.clone(), answer: llm::questions::about_answer(&model.name(), live), asked_at: linflow_core::notes::now() });
+                        let _ = me.ctx.notes.save_questions(&id, &turns);
+                        me.ctx.emit(Event::Note { event: NoteEvent::Answer { id: id.clone() } });
+                        me.asking.lock().unwrap().remove(&id);
+                        return;
+                    } else {
+                        match llm::questions::person_asked(&q, &invited) {
+                            Some(name) if !llm::questions::named_lately(name, &segments, newest - 120.0) => (llm::questions::LAST_LINES.to_string(), Some(llm::questions::cannot_tell(name))),
+                            _ => (q.clone(), None),
+                        }
+                    };
                     // The local model's window holds the newest transcript and the latest
                     // questions; older questions drop out before the transcript gets short.
                     let mut earlier = &turns[turns.len().saturating_sub(3)..];
-                    let room = |earlier: &[QuestionTurn]| model.window_characters().saturating_sub(llm::questions::prompt(&title, "", &notes, earlier, &q).len());
+                    let room = |earlier: &[QuestionTurn]| model.window_characters().saturating_sub(llm::questions::prompt(&title, &status, "", &notes, earlier, &asked).len());
                     while !earlier.is_empty() && room(earlier) < 2_000 {
                         earlier = &earlier[1..];
                     }
-                    let transcript = summary::tail(&transcript_text(&me.ctx.notes.transcript(&id), true), room(earlier).max(1_000));
-                    let prompt = llm::questions::prompt(&title, &transcript, &notes, earlier, &q);
+                    let transcript = summary::tail(&transcript_text(&segments, true), room(earlier).max(1_000));
+                    let prompt = llm::questions::prompt(&title, &status, &transcript, &notes, earlier, &asked);
                     let request = summary::Request { instructions: llm::questions::SYSTEM.into(), prompt, max_tokens: 800, lists: vec![], greedy: false };
                     match model.complete(&request) {
                         Ok(answer) => {
+                            let answer = llm::questions::ground(&answer, &q, &segments);
+                            let answer = match &lead {
+                                Some(lead) => format!("{lead} {answer}"),
+                                None => answer,
+                            };
                             turns.push(QuestionTurn { question: q.clone(), answer, asked_at: linflow_core::notes::now() });
                             let _ = me.ctx.notes.save_questions(&id, &turns);
                             me.ctx.emit(Event::Note { event: NoteEvent::Answer { id: id.clone() } });

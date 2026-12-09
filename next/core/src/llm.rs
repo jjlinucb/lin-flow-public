@@ -143,10 +143,36 @@ pub mod questions {
         ("What should I ask?", "What are the best questions I could ask right now, given where the conversation is?"),
     ];
 
-    pub const SYSTEM: &str = "You help John during and after his meetings. You get the transcript so far, any notes he typed, and his question. \"You\" in the transcript is John's microphone and \"Others\" is everyone else on the call, so names come only from what people say. The transcript is machine speech recognition: words can be misheard, so read through obvious errors and say so when something important is unclear rather than guessing. Answer from the transcript only. Be brief and concrete: he is often reading this while the call goes on. When he asks for feedback on how he is doing, be honest and specific: point to what he actually said, and give one thing to do better.";
+    pub const SYSTEM: &str = concat!(
+        "You are Lin Flow's call chat, beside John's meeting. You get a status line, the transcript so far, any notes he typed, and his question. Lines look like \"[m:ss] Speaker: words\". \"You\" is John's microphone and \"Others\" is every other voice on the call, mixed into one track. The transcript is machine speech recognition, so read through misheard words.",
+        " Answer only from the transcript and his notes. Never invent a line, a quote, a timestamp, a name or a topic. When you quote, copy the words exactly with their [m:ss]. If the transcript does not cover what he asks, say so in one sentence.",
+        " For \"now\" or \"right now\", answer from the last few lines, and when the status line says the transcript is behind, say by how much.",
+        " Answer what he asked and stop. Add no suggestion, tip, advice or \"one thing to do better\" unless he asks for advice or feedback; when he asks how he is doing, be honest and specific about what he actually said.",
+        " If he asks about you or Lin Flow (what you are, what model, where his data goes, why you cannot tell voices apart), answer that, not the meeting: you run on the local model in the status line, through Ollama on his Mac, nothing leaves the Mac, and the transcript cannot tell remote voices apart.",
+        " When he asks what a person is saying, or who they are, and the transcript does not name them as the speaker, say you cannot tell which voice in Others is theirs, then say what the last few lines are about. Never guess anyone's role or job.",
+        " Be brief and concrete: he reads this while the call goes on.",
+        crate::names_rule!()
+    );
 
-    pub fn prompt(title: &str, transcript: &str, notes: &str, earlier: &[QuestionTurn], question: &str) -> String {
-        let mut parts = vec![format!("Meeting: {title}"), format!("Transcript so far:\n{}", if transcript.is_empty() { "(nothing yet)" } else { transcript })];
+    /// What the model is told about itself and the call: its model, and during a call how far the
+    /// transcript trails the recording, so "she's talking right now" is answered as of the newest
+    /// line and says how old that is.
+    pub fn status_line(model: &str, live: Option<(f64, f64)>) -> String {
+        let mut s = format!("Status: you are {model}, running locally.");
+        if let Some((recording, newest)) = live {
+            let behind = (recording - newest).max(0.0);
+            s += &format!(" The call is live at {}; the newest transcript line is at {}", crate::notes::clock(recording), crate::notes::clock(newest));
+            s += &if behind >= 20.0 { format!(", so the transcript is about {} s behind.", behind.round() as u64) } else { ".".to_string() };
+        }
+        s
+    }
+
+    pub fn prompt(title: &str, status: &str, transcript: &str, notes: &str, earlier: &[QuestionTurn], question: &str) -> String {
+        let mut parts = vec![format!("Meeting: {title}")];
+        if !status.is_empty() {
+            parts.push(status.to_string());
+        }
+        parts.push(format!("Transcript so far:\n{}", if transcript.is_empty() { "(nothing yet)" } else { transcript }));
         let typed = trim_ws_nl(notes);
         if !typed.is_empty() {
             parts.push(format!("John's notes:\n{typed}"));
@@ -157,8 +183,146 @@ pub mod questions {
                 earlier.iter().map(|t| format!("John: {}\nYou: {}", t.question, t.answer)).collect::<Vec<_>>().join("\n\n")
             ));
         }
+        if about_lin_flow(question) {
+            parts.push("This question is about you and Lin Flow, not the meeting: answer it from the status line and the facts you were given, and quote no transcript.".into());
+        }
         parts.push(format!("John asks: {question}"));
         parts.join("\n\n")
+    }
+
+    /// Whether a question is about the chat or Lin Flow rather than the call ("what chat does this
+    /// talk to?" was once answered from the meeting).
+    pub fn about_lin_flow(question: &str) -> bool {
+        let q = question.to_lowercase();
+        ["lin flow", "linflow", "this chat", "what chat", "which chat", "what model", "which model", "are you claude", "who are you", "what are you", "where does this go", "where is this sent", "does this talk to", "do you talk to", "is this private", "is this local", "tell voices apart", "tell who is talking", "can you hear"]
+            .iter()
+            .any(|w| q.contains(w))
+    }
+
+    /// The answer to a question about the chat itself, written here rather than by the model: the
+    /// 7b answered "what chat does this talk to?" from the meeting even when told not to.
+    pub fn about_answer(model: &str, live: Option<(f64, f64)>) -> String {
+        let mut s = format!(
+            "This is Lin Flow's call chat. It runs on {model} through Ollama on this Mac, and nothing you ask or anything from the call leaves the Mac. It reads the live transcript of this note: \"You\" is your microphone and \"Others\" is everyone else as one track, so it cannot tell remote voices apart."
+        );
+        if let Some((recording, newest)) = live {
+            s += &format!(" Right now the transcript reaches {} of {}.", crate::notes::clock(newest), crate::notes::clock(recording));
+        }
+        s
+    }
+
+    /// The invited person a question is about ("what is Pat saying?"), by first name, from the
+    /// meeting's invited names.
+    pub fn person_asked<'a>(question: &str, invited: &'a [String]) -> Option<&'a str> {
+        let q = words(question);
+        invited.iter().map(String::as_str).find(|name| name.split_whitespace().next().is_some_and(|first| first.chars().count() > 1 && q.contains(&first.to_lowercase())))
+    }
+
+    /// Whether `name`'s first name comes up in the transcript's lines since `since` seconds: the
+    /// only way the transcript can tie a remote voice to a person.
+    pub fn named_lately(name: &str, segments: &[crate::notes::TranscriptSegment], since: f64) -> bool {
+        let first = name.split_whitespace().next().unwrap_or(name).to_lowercase();
+        segments.iter().filter(|s| s.end >= since).any(|s| words(&s.text).contains(&first))
+    }
+
+    /// What the chat says first when John asks about someone the transcript cannot pick out; the
+    /// model is then asked only what the last lines are about. It once said "Pat hasn't spoken"
+    /// while she was talking, and once named her role from nothing.
+    pub fn cannot_tell(name: &str) -> String {
+        let first = name.split_whitespace().next().unwrap_or(name);
+        format!("I can't tell which voice is {first}'s: everyone on the call but you is one track, and nobody has said their name in the last couple of minutes.")
+    }
+
+    /// The question the model gets instead when it cannot tell who is speaking.
+    pub const LAST_LINES: &str = "What are the last few lines of the transcript about? Do not say who is speaking or guess anyone's role.";
+
+    /// Whether a question asks for advice, so an answer may carry some.
+    fn wants_advice(question: &str) -> bool {
+        let q = question.to_lowercase();
+        ["advice", "feedback", "how am i doing", "how did i do", "what should i", "suggest", "better", "tip", "improve", "how do i come across"].iter().any(|w| q.contains(w))
+    }
+
+    fn words(s: &str) -> Vec<String> {
+        s.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).map(str::to_string).collect()
+    }
+
+    /// The share of `cited`'s words found in `text`.
+    fn overlap(cited: &[String], text: &str) -> f64 {
+        if cited.is_empty() {
+            return 1.0;
+        }
+        let have: std::collections::HashSet<String> = words(text).into_iter().collect();
+        cited.iter().filter(|w| have.contains(*w)).count() as f64 / cited.len() as f64
+    }
+
+    /// The answer as John sees it: lines citing a time or quoting words the transcript does not
+    /// have are left out and counted (the 7b once "kept listing" with invented lines about a
+    /// product nobody named), and unasked coaching is cut. A small local model does not follow
+    /// "never invent" reliably, so the rule is checked here, not only asked for.
+    pub fn ground(answer: &str, question: &str, segments: &[crate::notes::TranscriptSegment]) -> String {
+        static STAMP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\[(\d{1,2}:\d{2}(?::\d{2})?)\]").unwrap());
+        static QUOTE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#""([^"]+)"|“([^”]+)”"#).unwrap());
+        static SPEAKER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*[\w .'-]{1,24}:\s*").unwrap());
+        static COACHING: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)^\W*(suggestion|one thing to do better|tip|next time|to improve|you could ask|you might ask)\b").unwrap());
+        let labels: Vec<String> = segments.iter().map(|s| s.timestamp_label()).collect();
+        // A stamp is checked against its segments and their neighbors: the model may cite the
+        // start of a line it quotes from the middle of.
+        let near = |label: &str| -> String {
+            let mut text = String::new();
+            for (i, l) in labels.iter().enumerate() {
+                if l == label {
+                    for s in &segments[i.saturating_sub(1)..(i + 2).min(segments.len())] {
+                        text += " ";
+                        text += &s.text;
+                    }
+                }
+            }
+            text
+        };
+        let advice = wants_advice(question);
+        let mut kept: Vec<&str> = vec![];
+        let mut invented = 0;
+        let mut coaching = false;
+        for line in answer.lines() {
+            if !advice && (coaching || COACHING.is_match(line)) {
+                // Coaching runs to the end of its paragraph.
+                coaching = !line.trim().is_empty();
+                continue;
+            }
+            let mut ok = !["john asks:", "status:", "transcript so far", "meeting:", "earlier in this conversation"].iter().any(|p| line.trim_start().to_lowercase().starts_with(p));
+            let stamps: Vec<_> = STAMP.captures_iter(line).collect();
+            for (i, c) in stamps.iter().enumerate() {
+                let label = &c[1];
+                let end = stamps.get(i + 1).map(|n| n.get(0).unwrap().start()).unwrap_or(line.len());
+                let after = &line[c.get(0).unwrap().end()..end];
+                let cited = words(&SPEAKER.replace(after, ""));
+                let text = near(label);
+                if text.is_empty() || (cited.len() >= 4 && overlap(&cited, &text) < 0.5) {
+                    ok = false;
+                }
+            }
+            for c in QUOTE.captures_iter(line) {
+                let cited = words(c.get(1).or(c.get(2)).unwrap().as_str());
+                if cited.len() >= 5 && !segments.windows(2).any(|w| overlap(&cited, &format!("{} {}", w[0].text, w[1].text)) >= 0.7) && !segments.iter().any(|s| overlap(&cited, &s.text) >= 0.7) {
+                    ok = false;
+                }
+            }
+            if ok {
+                kept.push(line);
+            } else {
+                invented += 1;
+            }
+        }
+        let body = kept.join("\n").trim().to_string();
+        if invented == 0 {
+            return body;
+        }
+        let substance = kept.iter().any(|l| words(l).len() >= 4 && !l.trim_end().ends_with(':'));
+        if !substance {
+            return "I can't find that in the transcript so far.".into();
+        }
+        format!("{body}\n\n(Left out {invented} line{} that the transcript does not have.)", if invented == 1 { "" } else { "s" })
     }
 }
 
@@ -378,7 +542,96 @@ mod tests {
     #[test]
     fn a_question_carries_the_conversation() {
         let earlier = vec![QuestionTurn { question: "Who calls?".into(), answer: "Ted.".into(), asked_at: crate::notes::now() }];
-        let p = questions::prompt("Permit call", "", "  bring forms ", &earlier, "When?");
+        let p = questions::prompt("Permit call", "", "", "  bring forms ", &earlier, "When?");
         assert_eq!(p, "Meeting: Permit call\n\nTranscript so far:\n(nothing yet)\n\nJohn's notes:\nbring forms\n\nEarlier in this conversation:\nJohn: Who calls?\nYou: Ted.\n\nJohn asks: When?");
+    }
+
+    fn call() -> Vec<crate::notes::TranscriptSegment> {
+        use crate::notes::TranscriptSegment as S;
+        vec![
+            S::new(105.0, 110.0, "Others", "Okay, the garden permit is due Friday and the forms are at the office."),
+            S::new(115.0, 120.0, "Others", "Pat said the shed plans still need a second review."),
+            S::new(125.0, 128.0, "You", "I can pick up the forms tomorrow."),
+        ]
+    }
+
+    #[test]
+    fn a_cited_line_the_transcript_does_not_have_is_left_out() {
+        let answer = "Sure, let's continue listing:\n\n[1:45] Others: The garden permit is due Friday and the forms are at the office.\n[1:55] Others: The customer reported the touchpad cursor jumping after the update.\n[3:10] Others: We logged it as a known issue.";
+        let out = questions::ground(answer, "ok keep listing", &call());
+        assert!(out.contains("garden permit is due Friday"), "a real line stays: {out}");
+        assert!(!out.contains("touchpad") && !out.contains("known issue"), "invented lines go: {out}");
+        assert!(out.ends_with("(Left out 2 lines that the transcript does not have.)"), "{out}");
+    }
+
+    #[test]
+    fn an_answer_that_is_all_invention_says_it_cannot_find_it() {
+        let answer = "Sure, let's continue listing:\n\n[1:45] Others: Moving on, the tablet touchpad keeps jumping around.\n[9:05] Others: We logged it.";
+        assert_eq!(questions::ground(answer, "keep listing", &call()), "I can't find that in the transcript so far.");
+    }
+
+    #[test]
+    fn a_made_up_quote_goes_and_a_real_one_stays() {
+        let answer = "Pat's point: \"the shed plans still need a second review\".\nSomeone said \"we should cancel the whole garden project this week\".";
+        let out = questions::ground(answer, "what did they say?", &call());
+        assert!(out.contains("second review") && !out.contains("cancel"), "{out}");
+    }
+
+    #[test]
+    fn a_paraphrase_without_citations_is_left_alone() {
+        let answer = "They're on the garden permit: it's due Friday, and John offered to pick up the forms.";
+        assert_eq!(questions::ground(answer, "what's going on?", &call()), answer);
+    }
+
+    #[test]
+    fn coaching_is_cut_unless_he_asks_for_it() {
+        let answer = "They're on the garden permit, due Friday.\n\nOne thing to do better: Ask Pat about the shed.\nIt would help.\n\nSuggestion: Clarify the forms.";
+        assert_eq!(questions::ground(answer, "what are they talking about?", &call()), "They're on the garden permit, due Friday.");
+        assert_eq!(questions::ground(answer, "How am I doing? Any feedback?", &call()), answer);
+    }
+
+    #[test]
+    fn the_status_says_how_far_behind_the_transcript_is() {
+        assert_eq!(questions::status_line("qwen2.5:7b", None), "Status: you are qwen2.5:7b, running locally.");
+        assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally. The call is live at 2:10; the newest transcript line is at 2:05.");
+        assert!(questions::status_line("qwen2.5:7b", Some((190.0, 125.0))).ends_with("so the transcript is about 65 s behind."));
+    }
+
+    #[test]
+    fn the_chat_is_told_the_names_rule_and_never_to_coach_unasked() {
+        assert!(questions::SYSTEM.contains("Never say that a person has not spoken"));
+        assert!(questions::SYSTEM.contains("Never invent a line"));
+        assert!(questions::SYSTEM.contains("unless he asks for advice"));
+        assert!(crate::meeting::summary::MEETING_INSTRUCTIONS.contains("never by an email address"));
+    }
+
+    #[test]
+    fn a_question_about_lin_flow_is_flagged_as_one() {
+        assert!(questions::about_lin_flow("so what chat doe sthis talk to?") || questions::about_lin_flow("so what chat does this talk to?"));
+        assert!(questions::about_lin_flow("Which model are you?"));
+        assert!(!questions::about_lin_flow("what is Pat talking about?"));
+        let p = questions::prompt("Call", "", "", "", &[], "what model is this?");
+        assert!(p.contains("This question is about you and Lin Flow"));
+        assert!(!questions::prompt("Call", "", "", "", &[], "what did Pat say?").contains("about you and Lin Flow"));
+    }
+
+    #[test]
+    fn a_question_about_someone_the_transcript_cannot_place_is_said_so() {
+        let invited = vec!["Pat Lee".to_string(), "Sam Roe".to_string(), "J Roe".to_string()];
+        assert_eq!(questions::person_asked("what is pat talking about?", &invited), Some("Pat Lee"));
+        assert_eq!(questions::person_asked("what is going on?", &invited), None);
+        assert_eq!(questions::person_asked("j/k what now", &invited), None, "a one-letter name is never matched");
+        let segs = call();
+        assert!(questions::named_lately("Pat Lee", &segs, 0.0), "Pat is named at 1:55");
+        assert!(!questions::named_lately("Pat Lee", &segs, 121.0), "but not since 2:01");
+        assert!(questions::cannot_tell("Pat Lee").starts_with("I can't tell which voice is Pat's"));
+        assert!(questions::about_answer("qwen2.5:7b", Some((130.0, 125.0))).contains("reaches 2:05 of 2:10"));
+    }
+
+    #[test]
+    fn an_echo_of_the_prompt_is_left_out() {
+        let answer = "[1:45] Others: Okay, the garden permit is due Friday and the forms are at the office.\n\nJohn asks: ok keep listing\n\n[3:30] You: The next item is the budget for the new shed roof.";
+        let out = questions::ground(answer, "ok keep listing", &call());
+        assert!(!out.contains("John asks") && !out.contains("budget"), "{out}");
     }
 }
