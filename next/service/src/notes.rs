@@ -330,7 +330,8 @@ impl NoteWork {
                         return;
                     } else {
                         match llm::questions::person_asked(&q, &invited) {
-                            Some(name) if !llm::questions::named_lately(name, &segments, newest - 120.0) => (llm::questions::LAST_LINES.to_string(), Some(llm::questions::cannot_tell(name))),
+                            // In a one-on-one every remote voice is theirs.
+                            Some(name) if invited.len() > 1 && !llm::questions::named_lately(name, &segments, newest - 120.0) => (llm::questions::LAST_LINES.to_string(), Some(llm::questions::cannot_tell(name))),
                             _ => (q.clone(), None),
                         }
                     };

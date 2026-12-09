@@ -90,7 +90,19 @@ impl CalendarMeeting {
         }
         let names: Vec<String> = self.attendees.iter().take(HEADING_NAMES).map(Attendee::label).collect();
         let more = self.attendees.len().saturating_sub(HEADING_NAMES);
-        Some(if more > 0 { format!("With: {} and {more} more", names.join(", ")) } else { format!("With: {}", names.join(", ")) })
+        Some(match (more, self.one_on_one()) {
+            (_, Some(who)) => format!("With: {who} (a one-on-one, so \"Others\" is {who})"),
+            (0, None) => format!("With: {}", names.join(", ")),
+            (more, None) => format!("With: {} and {more} more", names.join(", ")),
+        })
+    }
+
+    /// The other person in a one-on-one, the one case where "Others" is someone known.
+    pub fn one_on_one(&self) -> Option<String> {
+        match self.attendees.as_slice() {
+            [only] => Some(only.label()),
+            _ => None,
+        }
     }
 }
 
@@ -310,5 +322,14 @@ mod tests {
         assert_eq!(a("j_roe@example.com").label(), "J Roe");
         assert_eq!(a("sam@example.com").label(), "Sam");
         assert_eq!(Attendee { name: Some(" Pat Lee ".into()), email: "x@example.com".into(), organizer: false }.label(), "Pat Lee");
+    }
+
+    #[test]
+    fn in_a_one_on_one_others_is_the_one_person_invited() {
+        let mut m = CalendarMeeting::from(&event("1:1", (14, 0), (14, 30), 1, Some("Zoom")));
+        m.attendees[0].email = "pat.lee@example.com".into();
+        assert_eq!(m.one_on_one().as_deref(), Some("Pat Lee"));
+        assert_eq!(m.with_line().as_deref(), Some("With: Pat Lee (a one-on-one, so \"Others\" is Pat Lee)"));
+        assert_eq!(CalendarMeeting::from(&event("trio", (9, 0), (10, 0), 2, Some("Zoom"))).one_on_one(), None);
     }
 }
