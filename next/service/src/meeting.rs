@@ -87,6 +87,8 @@ fn stamp(seconds: f64) -> String {
 enum Io {
     Chunk(Source, Vec<f32>, Instant),
     Stop(Sender<()>),
+    /// The default device this source records from changed.
+    DeviceChanged(Source),
 }
 
 /// What the detector and the window read about a recording while it runs.
@@ -310,7 +312,12 @@ impl Meetings {
         let decode_thread = std::thread::Builder::new().name("linflow.live".into()).spawn(move || decode_loop(dec, decode_rx)).map_err(|e| e.to_string())?;
 
         let mut tracks = vec![Track::new(Source::System), Track::new(Source::Mic)];
-        let mut sources = Sources { mic: None, system: None, io: io_tx.clone(), input: linflow_platform::mic::default_input_name(), output: linflow_platform::mic::default_output_name() };
+        let (devices_stop, devices_stopped) = mpsc::channel::<()>();
+        let watch_io = io_tx.clone();
+        // The baseline is read before any source starts, so a switch while they start is seen.
+        let devices = (linflow_platform::mic::default_input_name(), linflow_platform::mic::default_output_name());
+        std::thread::Builder::new().name("linflow.meeting.devices".into()).spawn(move || device_watch(watch_io, devices_stopped, devices)).map_err(|e| e.to_string())?;
+        let mut sources = Sources { mic: None, system: None, io: io_tx.clone(), _devices_stop: devices_stop };
         let mut started = vec![];
         let mut failed = vec![];
         for t in tracks.iter_mut() {
@@ -474,8 +481,30 @@ struct Sources {
     mic: Option<Microphone>,
     system: Option<SystemAudio>,
     io: Sender<Io>,
-    input: Option<String>,
-    output: Option<String>,
+    /// Dropped with the io thread's sources, which ends `device_watch`.
+    _devices_stop: Sender<()>,
+}
+
+/// Asks Core Audio for the default input and output every 2 s and tells the io thread when one
+/// changes. On a thread of its own because a device query can hang inside the HAL during a
+/// device switch (2026-10-07): a hung query stops this watch, never the recording.
+fn device_watch(io: Sender<Io>, stopped: Receiver<()>, (mut input, mut output): (Option<String>, Option<String>)) {
+    while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(Duration::from_secs(2)) {
+        let now_input = linflow_platform::mic::default_input_name();
+        if now_input != input {
+            input = now_input;
+            if io.send(Io::DeviceChanged(Source::Mic)).is_err() {
+                return;
+            }
+        }
+        let now_output = linflow_platform::mic::default_output_name();
+        if now_output != output {
+            output = now_output;
+            if io.send(Io::DeviceChanged(Source::System)).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 impl Sources {
@@ -506,7 +535,6 @@ impl Sources {
 fn io_loop(s: Arc<Session>, rx: Receiver<Io>, mut tracks: Vec<Track>, mut sources: Sources) {
     let mut last_tick = Instant::now();
     let mut last_levels = Instant::now();
-    let mut last_devices = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(Io::Chunk(source, chunk, at)) => {
@@ -514,12 +542,21 @@ fn io_loop(s: Arc<Session>, rx: Receiver<Io>, mut tracks: Vec<Track>, mut source
                     handle_chunk(&s, t, &chunk, at);
                 }
             }
+            Ok(Io::DeviceChanged(source)) => {
+                // A new default device restarts the source that uses it.
+                match source {
+                    Source::Mic => schedule_restart(&mut tracks, Source::Mic, "the input device changed", 0.5),
+                    Source::System => schedule_restart(&mut tracks, Source::System, "the output device changed", 0.7),
+                }
+            }
             Ok(Io::Stop(done)) => {
                 sources.stop();
                 // Every chunk already queued is written before the files close.
-                while let Ok(Io::Chunk(source, chunk, at)) = rx.try_recv() {
-                    if let Some(t) = tracks.iter_mut().find(|t| t.source == source) {
-                        handle_chunk(&s, t, &chunk, at);
+                while let Ok(msg) = rx.try_recv() {
+                    if let Io::Chunk(source, chunk, at) = msg {
+                        if let Some(t) = tracks.iter_mut().find(|t| t.source == source) {
+                            handle_chunk(&s, t, &chunk, at);
+                        }
                     }
                 }
                 for t in tracks.iter_mut() {
@@ -559,20 +596,6 @@ fn io_loop(s: Arc<Session>, rx: Receiver<Io>, mut tracks: Vec<Track>, mut source
                 levels
             };
             s.ctx.emit(Event::Note { event: NoteEvent::Levels { mic, system } });
-        }
-        if now.duration_since(last_devices) >= Duration::from_secs(2) {
-            last_devices = now;
-            // A new default device restarts the source that uses it.
-            let input = linflow_platform::mic::default_input_name();
-            if input != sources.input {
-                sources.input = input;
-                schedule_restart(&mut tracks, Source::Mic, "the input device changed", 0.5);
-            }
-            let output = linflow_platform::mic::default_output_name();
-            if output != sources.output {
-                sources.output = output;
-                schedule_restart(&mut tracks, Source::System, "the output device changed", 0.7);
-            }
         }
         if now.duration_since(last_tick) >= Duration::from_secs(1) {
             last_tick = now;

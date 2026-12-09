@@ -6,7 +6,7 @@
 //! Audio arrives at the device's own rate and layout and leaves as 16 kHz mono, the one format
 //! the rest of the app knows.
 
-use crate::OnChunk;
+use crate::{deadline, OnChunk};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use linflow_core::audio::{mono_mix_interleaved, StreamingResampler};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +19,9 @@ struct Shared {
     first_audio: Mutex<Option<Duration>>,
     heard: AtomicBool,
     error: Mutex<Option<String>>,
+    /// Set as the microphone is let go. Audio from a stream whose stop hung is dropped here, so
+    /// it never reaches the next take or a meeting file that has closed.
+    closed: AtomicBool,
 }
 
 /// An open microphone. Dropping it stops the stream.
@@ -54,7 +57,7 @@ struct Pipeline {
 
 impl Pipeline {
     fn push(&mut self, interleaved: &[f32]) {
-        if interleaved.is_empty() {
+        if interleaved.is_empty() || self.shared.closed.load(Ordering::Relaxed) {
             return;
         }
         if let Ok(mut first) = self.shared.first_audio.try_lock() {
@@ -101,7 +104,7 @@ impl Microphone {
                 drop(stream);
             })
             .map_err(|e| e.to_string())?;
-        match ready_rx.recv_timeout(Duration::from_secs(5)) {
+        match ready_rx.recv_timeout(deadline::START_LIMIT) {
             Ok(Ok((device, sample_rate, channels))) => {
                 log::info!("Microphone open: {device} at {sample_rate} Hz, {channels} ch");
                 Ok(Microphone { device, sample_rate, channels, started, shared, stop: Some(stop_tx), thread: Some(thread) })
@@ -111,9 +114,12 @@ impl Microphone {
                 Err(e)
             }
             Err(_) => {
-                // The thread is still stuck in the driver; let it go rather than wait on it.
+                // The thread is still stuck in the driver; let it go rather than wait on it. If it
+                // opens later, the dropped sender stops it at once.
+                shared.closed.store(true, Ordering::Relaxed);
                 drop(stop_tx);
-                Err("The audio device did not open within 5 seconds.".into())
+                log::error!("microphone: did not open within {} s; it is left behind", deadline::START_LIMIT.as_secs());
+                Err(format!("The audio device did not open within {} seconds.", deadline::START_LIMIT.as_secs()))
             }
         }
     }
@@ -138,12 +144,18 @@ impl Microphone {
     }
 }
 
+/// Stops the stream, waiting at most `deadline::STOP_LIMIT` for Core Audio to let go.
 impl Drop for Microphone {
     fn drop(&mut self) {
-        drop(self.stop.take());
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
+        self.shared.closed.store(true, Ordering::Relaxed);
+        let stop = self.stop.take();
+        let thread = self.thread.take();
+        deadline::stop_within("microphone", deadline::STOP_LIMIT, move || {
+            drop(stop);
+            if let Some(t) = thread {
+                let _ = t.join();
+            }
+        });
     }
 }
 

@@ -230,6 +230,8 @@ struct Sink {
     float32: bool,
     rate: RateWatch,
     clock: std::time::Instant,
+    /// Set as the tap is let go, so a stop that hangs passes nothing more along.
+    closed: bool,
 }
 
 /// Captures what every app is playing, the other people on a call, with a Core Audio process
@@ -252,7 +254,7 @@ unsafe extern "C" fn io_proc(_device: u32, _now: *const c_void, input: *const Au
     }
     let sink = unsafe { &*(client as *const Mutex<Sink>) };
     let Ok(mut sink) = sink.try_lock() else { return 0 };
-    if !sink.float32 {
+    if sink.closed || !sink.float32 {
         return 0;
     }
     // The layout is read off the buffer list itself, never off the format the tap advertised:
@@ -284,7 +286,12 @@ unsafe extern "C" fn io_proc(_device: u32, _now: *const c_void, input: *const Au
 }
 
 impl SystemAudio {
+    /// Starts the tap, giving up after `deadline::START_LIMIT` if Core Audio does not answer.
     pub fn start(on_chunk: OnChunk) -> Result<SystemAudio, String> {
+        crate::deadline::start_within("system audio tap", crate::deadline::START_LIMIT, move || SystemAudio::start_now(on_chunk))
+    }
+
+    fn start_now(on_chunk: OnChunk) -> Result<SystemAudio, String> {
         let fail = |what: &str, code: i32| format!("{what} failed ({code}). If macOS asked about System Audio Recording, allow it and try again.");
         // Everything, excluding nothing: a stereo mix of every process's output, left audible.
         let cls = AnyClass::get(c"CATapDescription").ok_or("This Mac's macOS has no system audio taps (14.2 or later is needed).")?;
@@ -339,7 +346,7 @@ impl SystemAudio {
         if !float32 {
             return Err(format!("The system audio arrived as {} bit, not 32-bit float; Lin Flow cannot read it yet.", format.bits_per_channel));
         }
-        let sink = Box::new(Mutex::new(Sink { resampler: StreamingResampler::new(format.sample_rate.round() as u32), on_chunk, float32, rate: RateWatch::new(format.sample_rate), clock: std::time::Instant::now() }));
+        let sink = Box::new(Mutex::new(Sink { resampler: StreamingResampler::new(format.sample_rate.round() as u32), on_chunk, float32, rate: RateWatch::new(format.sample_rate), clock: std::time::Instant::now(), closed: false }));
         me.sink = Box::into_raw(sink);
         let mut proc_id: IOProcID = std::ptr::null_mut();
         let err = unsafe { AudioDeviceCreateIOProcID(agg, io_proc, me.sink as *mut c_void, &mut proc_id) };
@@ -356,8 +363,18 @@ impl SystemAudio {
     }
 }
 
-impl Drop for SystemAudio {
-    fn drop(&mut self) {
+/// The handles a stop tears down, moved to the stopping thread.
+struct Teardown {
+    tap: u32,
+    aggregate: u32,
+    proc_id: IOProcID,
+    sink: *mut Mutex<Sink>,
+}
+
+unsafe impl Send for Teardown {}
+
+impl Teardown {
+    fn run(self) {
         unsafe {
             if self.aggregate != 0 {
                 if !self.proc_id.is_null() {
@@ -369,11 +386,26 @@ impl Drop for SystemAudio {
             if self.tap != 0 {
                 AudioHardwareDestroyProcessTap(self.tap);
             }
+            // Only once the IO proc is gone: a stop that hangs before that leaks the sink rather
+            // than free it under a callback.
             if !self.sink.is_null() {
                 drop(Box::from_raw(self.sink));
             }
         }
         log::info!("system audio tap stopped");
+    }
+}
+
+/// Stops the tap, waiting at most `deadline::STOP_LIMIT` for Core Audio to let go.
+impl Drop for SystemAudio {
+    fn drop(&mut self) {
+        if !self.sink.is_null() {
+            if let Ok(mut sink) = unsafe { &*self.sink }.lock() {
+                sink.closed = true;
+            }
+        }
+        let teardown = Teardown { tap: self.tap, aggregate: self.aggregate, proc_id: self.proc_id, sink: self.sink };
+        crate::deadline::stop_within("system audio tap", crate::deadline::STOP_LIMIT, move || teardown.run());
     }
 }
 
