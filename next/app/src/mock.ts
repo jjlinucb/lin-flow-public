@@ -263,7 +263,8 @@ class Mock {
       case "calendar_day":
         return r(structuredClone(calendar));
       case "note":
-        return r(a.id === note.id ? structuredClone({ ...detail, tracker }) : null);
+        // The panel page shows the note as recording, as it is during a call.
+        return r(a.id === note.id ? structuredClone({ ...detail, tracker, recording: detail.recording || location.pathname.includes("tracker") }) : null);
       case "create_note":
         return r(note);
       case "start_note":

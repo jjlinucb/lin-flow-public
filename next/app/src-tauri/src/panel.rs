@@ -2,6 +2,11 @@
 //! into whatever app is in front, and a click on the pill that brought Lin Flow forward would
 //! send the paste to Lin Flow instead. On the Mac that takes a non-activating panel, as the
 //! Swift app's pill was; on Windows, WS_EX_NOACTIVATE.
+//!
+//! The call panel is a chat, so it must take typing (John, 2026-12-09). It is a panel that can
+//! become key only when a text field asks for it, and never activates Lin Flow: the call stays
+//! the app in front, as Spotlight leaves the app under it, and only a click in the chat box moves
+//! the keyboard there.
 
 use tauri::WebviewWindow;
 
@@ -28,15 +33,23 @@ mod imp {
         Bool::NO
     }
 
-    /// An NSPanel that never becomes key or main. It carries tao's one instance variable, so
-    /// tao's own window code still finds it after the class changes.
-    fn panel_class() -> Option<&'static AnyClass> {
-        static CLASS: OnceLock<Option<usize>> = OnceLock::new();
-        let ptr = CLASS.get_or_init(|| {
+    extern "C" fn yes(_this: &AnyObject, _sel: Sel) -> Bool {
+        Bool::YES
+    }
+
+    /// An NSPanel that never becomes main, and becomes key only when `typing` (a text field in it
+    /// was clicked: `becomesKeyOnlyIfNeeded`). It carries tao's one instance variable, so tao's
+    /// own window code still finds it after the class changes.
+    fn panel_class(typing: bool) -> Option<&'static AnyClass> {
+        static PLAIN: OnceLock<Option<usize>> = OnceLock::new();
+        static TYPING: OnceLock<Option<usize>> = OnceLock::new();
+        let (cell, name) = if typing { (&TYPING, c"LinFlowNextTypingPanel") } else { (&PLAIN, c"LinFlowNextPanel") };
+        let ptr = cell.get_or_init(|| {
             let superclass = AnyClass::get(c"NSPanel")?;
-            let mut builder = ClassBuilder::new(c"LinFlowNextPanel", superclass)?;
+            let mut builder = ClassBuilder::new(name, superclass)?;
             unsafe {
-                builder.add_method(sel!(canBecomeKeyWindow), no as extern "C" fn(_, _) -> _);
+                let key = if typing { yes as extern "C" fn(_, _) -> _ } else { no as extern "C" fn(_, _) -> _ };
+                builder.add_method(sel!(canBecomeKeyWindow), key);
                 builder.add_method(sel!(canBecomeMainWindow), no as extern "C" fn(_, _) -> _);
             }
             builder.add_ivar::<Bool>(c"focusable");
@@ -49,9 +62,9 @@ mod imp {
         window.ns_window().ok().map(|p: *mut c_void| p as *mut AnyObject)
     }
 
-    pub fn make_floating(window: &WebviewWindow) {
+    pub fn make_floating(window: &WebviewWindow, typing: bool) {
         let Some(obj) = ns(window) else { return };
-        let Some(panel) = panel_class() else { return };
+        let Some(panel) = panel_class(typing) else { return };
         unsafe {
             // Only when the panel class is no larger than the window it replaces: an instance
             // cannot grow in place.
@@ -97,11 +110,13 @@ mod imp {
         window.hwnd().ok().map(|h| HWND(h.0 as _))
     }
 
-    pub fn make_floating(window: &WebviewWindow) {
+    pub fn make_floating(window: &WebviewWindow, typing: bool) {
         let Some(h) = hwnd(window) else { return };
+        // A window that takes typing must be able to activate when clicked.
+        let no_activate = if typing { 0 } else { WS_EX_NOACTIVATE.0 as isize };
         unsafe {
             let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
-            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize | WS_EX_TOOLWINDOW.0 as isize);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | no_activate | WS_EX_TOOLWINDOW.0 as isize);
         }
     }
 
@@ -125,7 +140,7 @@ mod imp {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod imp {
     use tauri::WebviewWindow;
-    pub fn make_floating(_window: &WebviewWindow) {}
+    pub fn make_floating(_window: &WebviewWindow, _typing: bool) {}
     pub fn show(window: &WebviewWindow) {
         let _ = window.show();
     }
@@ -134,9 +149,10 @@ mod imp {
     }
 }
 
-/// Turns a window into a floating panel that never takes focus.
-pub fn make_floating(window: &WebviewWindow) {
-    imp::make_floating(window)
+/// Turns a window into a floating panel that never activates Lin Flow. With `typing`, a click
+/// in one of its text fields gives it the keyboard; without, it never takes focus.
+pub fn make_floating(window: &WebviewWindow, typing: bool) {
+    imp::make_floating(window, typing)
 }
 
 /// Shows it without bringing Lin Flow forward.

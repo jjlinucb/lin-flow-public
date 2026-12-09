@@ -1156,3 +1156,102 @@ button.sides:hover:not(:disabled) {
 .cal-foot {
   padding: 18px 0 0;
 }
+
+/* The call panel's chat: John's questions on the right, answers on the left, the box below. */
+.chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-empty {
+  color: rgba(255, 255, 255, 0.55);
+  line-height: 1.45;
+  padding: 6px 2px;
+}
+
+.chat-msg {
+  max-width: 88%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  line-height: 1.45;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg.mine {
+  margin-left: auto;
+  background: rgba(10, 132, 255, 0.85);
+}
+
+.chat-msg.thinking {
+  color: rgba(255, 255, 255, 0.55);
+  font-style: italic;
+}
+
+.chat-msg p,
+.chat-msg ul {
+  margin: 0 0 4px;
+}
+
+.chat-msg ul {
+  padding-left: 16px;
+}
+
+.chat-msg h3,
+.chat-msg h4 {
+  font-size: 12.5px;
+  margin: 4px 0;
+}
+
+.chat-error {
+  color: #ffb4a8;
+  font-size: 12px;
+}
+
+.chat-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px 0;
+}
+
+.chat-quick button {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font-size: 11.5px;
+  padding: 3px 9px;
+}
+
+.chat-quick button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.chat-quick button:disabled {
+  opacity: 0.4;
+}
+
+.chat-input {
+  padding: 8px 10px 14px;
+}
+
+.chat-input input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+
+.chat-input input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}

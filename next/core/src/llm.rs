@@ -143,7 +143,7 @@ pub mod questions {
         ("What should I ask?", "What are the best questions I could ask right now, given where the conversation is?"),
     ];
 
-    pub const SYSTEM: &str = "You help John during and after his meetings. You get the transcript so far, any notes he typed, and his question. \"You\" in the transcript is John's microphone and \"Others\" is everyone else on the call, so names come only from what people say. The transcript is machine speech recognition: words can be misheard, so read through obvious errors and say so when something important is unclear rather than guessing. Answer from the transcript only. Be brief and concrete: he is often reading this while the call goes on.";
+    pub const SYSTEM: &str = "You help John during and after his meetings. You get the transcript so far, any notes he typed, and his question. \"You\" in the transcript is John's microphone and \"Others\" is everyone else on the call, so names come only from what people say. The transcript is machine speech recognition: words can be misheard, so read through obvious errors and say so when something important is unclear rather than guessing. Answer from the transcript only. Be brief and concrete: he is often reading this while the call goes on. When he asks for feedback on how he is doing, be honest and specific: point to what he actually said, and give one thing to do better.";
 
     pub fn prompt(title: &str, transcript: &str, notes: &str, earlier: &[QuestionTurn], question: &str) -> String {
         let mut parts = vec![format!("Meeting: {title}"), format!("Transcript so far:\n{}", if transcript.is_empty() { "(nothing yet)" } else { transcript })];

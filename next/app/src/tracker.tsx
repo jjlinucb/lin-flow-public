@@ -1,27 +1,19 @@
-// The call tracker: a panel at the edge of the screen while a meeting records. What was asked of
-// John, with an angle for answering; what people said they would do; the latest running notes.
-// Click an item to tick it off. Its window never takes focus, so the call keeps the keyboard,
-// and it is left out of screen shares. It stays up after the call ends until it is closed.
+// The call panel: a chat beside the call while a meeting records. John asks about the call and
+// gets feedback, answered by the local model from the transcript so far (`ask`, saved with the
+// note as questions.json, so the note's Ask tab shows the same conversation). It replaced the
+// tracker's list of questions and to-dos (John, 2026-12-09: "it really needs to be like Claude
+// chat that I can talk to"); the tracker still fills the note's Tracker tab. The window never
+// activates Lin Flow, so the call stays in front; a click in the chat box gives it the keyboard.
+// It is left out of screen shares, and stays up after the call ends until it is closed.
 
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { call, clock, onEvent, setWindowSize, startDragging, windowSize, type NoteDetail, type StatusView, type Tracker, type TrackerItem } from "./api";
+import { call, onEvent, setWindowSize, startDragging, windowSize, type NoteDetail, type QuestionTurn, type StatusView } from "./api";
 import { Close } from "./icons";
+import { QUICK, shortQuestion } from "./chat";
+import { Markdown } from "./markdown";
 import { dragSize, savedSize } from "./resize";
 import "./styles.css";
-
-/** The running notes' last few bullets, each split into its "[m:ss]" stamp and its text. */
-function lastNotes(markdown: string, n: number): [string, string][] {
-  return markdown
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("- ") || l.startsWith("* "))
-    .map((l): [string, string] => {
-      const m = /^\[([\d:]+)\]\s*(.*)$/.exec(l.slice(2));
-      return m ? [m[1], m[2]] : ["", l.slice(2)];
-    })
-    .slice(-n);
-}
 
 /** Where the size John last dragged the panel to is kept. */
 const SIZE_KEY = "tracker-size";
@@ -65,24 +57,31 @@ function Panel() {
   const [id, setId] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [title, setTitle] = useState("");
-  const [tracker, setTracker] = useState<Tracker>({ items: [] });
-  const [notes, setNotes] = useState("");
-  const [showDone, setShowDone] = useState(false);
+  const [turns, setTurns] = useState<QuestionTurn[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [heard, setHeard] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
 
   // What the panel last loaded, for the status check below without stale closures.
   const shown = useRef<{ id: string | null; recording: boolean }>({ id: null, recording: false });
 
   const load = (note: string) => {
-    shown.current = { id: note, recording: true };
+    if (note !== shown.current.id) setPending(null);
+    shown.current = { ...shown.current, id: note };
     setId(note);
     call<NoteDetail | null>("note", { id: note }).then((d) => {
-      if (!d) return;
+      if (!d || shown.current.id !== note) return;
       setTitle(d.note.title);
-      setNotes(d.runningNotes);
+      setTurns(d.questions);
+      setAsking(d.asking);
+      setHeard(d.segments.length > 0);
+      if (!d.asking) setPending(null);
       setRecording(d.recording);
       shown.current = { id: note, recording: d.recording };
     });
-    call<Tracker>("tracker", { id: note }).then(setTracker);
   };
 
   // The size John last dragged it to, once, when the page loads. The panel starts at the right
@@ -99,12 +98,13 @@ function Panel() {
 
   useEffect(() => {
     // The panel is built hidden when the app starts, and a hidden page can miss the event that a
-    // recording began: on 2026-11-02 it sat on "Call ended" through a whole call while the tracker
-    // filled tracker.json. So it also asks, when it is shown and every few seconds.
+    // recording began: on 2026-11-02 it sat on "Call ended" through a whole call. So it also
+    // asks, when it is shown and every few seconds, and picks up an answer it missed.
     const sync = () =>
       call<StatusView>("status").then((s) => {
         const now = s.recordingNote ?? null;
         if (now && (now !== shown.current.id || !shown.current.recording)) load(now);
+        else if (shown.current.id) load(shown.current.id);
         if (!now && shown.current.recording) {
           shown.current = { ...shown.current, recording: false };
           setRecording(false);
@@ -122,8 +122,12 @@ function Panel() {
         shown.current = { ...shown.current, recording: n.recording };
         if (n.recording) load(n.id);
       }
-      if (n.type === "tracker") setId((cur) => (cur === n.id ? (setTracker(n.tracker), cur) : cur));
-      if (n.type === "runningNotes") setId((cur) => (cur === n.id ? (setNotes(n.text), cur) : cur));
+      if (n.type === "answer" && n.id === shown.current.id) load(n.id);
+      if (n.type === "error") {
+        setError(n.text);
+        setPending(null);
+        setAsking(false);
+      }
     });
     return () => {
       window.clearInterval(tick);
@@ -132,12 +136,22 @@ function Panel() {
     };
   }, []);
 
-  const toggle = (item: TrackerItem) => id && call<Tracker>("toggle_tracker", { id, item: item.id }).then(setTracker);
-  const open = tracker.items.filter((i) => !i.done);
-  const done = tracker.items.filter((i) => i.done);
-  const questions = open.filter((i) => i.kind === "question").reverse();
-  const actions = open.filter((i) => i.kind === "action");
-  const recent = lastNotes(notes, 4);
+  // The newest message in view, as a chat keeps it.
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, pending]);
+
+  const send = (question: string) => {
+    const q = question.trim();
+    if (!id || !q || asking) return;
+    setError(null);
+    setPending(q);
+    setAsking(true);
+    setText("");
+    call("ask", { id, question: q }).catch((e) => {
+      setError(String(e));
+      setPending(null);
+      setAsking(false);
+    });
+  };
 
   return (
     <div class="tracker-panel">
@@ -149,70 +163,50 @@ function Panel() {
             Open
           </button>
         ) : null}
-        <button class="icon" title="Hide the tracker. It comes back with the next recording." onClick={() => call("tracker_hide")}>
+        <button class="icon" title="Hide the panel. It comes back with the next recording, or from the menu bar." onClick={() => call("tracker_hide")}>
           <Close />
         </button>
       </div>
-      <div class="tracker-body">
-        <Section label="Asked of you" empty={recording ? "Questions put to you show up here." : "No open questions."}>
-          {questions.map((q) => (
-            <Row key={q.id} item={q} onToggle={toggle}>
-              <div class="q">{q.text}</div>
-              {q.detail ? <div class="angle">{q.detail}</div> : null}
-            </Row>
-          ))}
-        </Section>
-        <Section label="To do" empty="Promises made on the call show up here.">
-          {actions.map((a) => (
-            <Row key={a.id} item={a} onToggle={toggle}>
-              <div>
-                <span class={a.detail === "You" ? "who you" : "who"}>{a.detail}</span> {a.text}
-              </div>
-            </Row>
-          ))}
-        </Section>
-        <Section label="Notes" empty="Notes come every minute or so.">
-          {recent.map(([at, text]) => (
-            <div class="tracker-note">
-              <span>{text}</span>
-              <span class="at">{at}</span>
-            </div>
-          ))}
-        </Section>
-        {done.length > 0 ? (
-          <button class="tracker-done-toggle" onClick={() => setShowDone((s) => !s)}>
-            {showDone ? "Hide" : "Show"} {done.length} ticked off
-          </button>
+      <div class="chat-body">
+        {turns.length === 0 && !pending ? (
+          <div class="chat-empty">{id ? "Ask about the call or for feedback. Answers come from what has been said so far, on this Mac." : "The chat opens with the next meeting note."}</div>
         ) : null}
-        {showDone
-          ? done.map((i) => (
-              <Row key={i.id} item={i} onToggle={toggle}>
-                <div>{i.kind === "action" ? `${i.detail}: ${i.text}` : i.text}</div>
-              </Row>
-            ))
-          : null}
+        {turns.map((t) => (
+          <div key={t.askedAt}>
+            <div class="chat-msg mine">{shortQuestion(t.question)}</div>
+            <div class="chat-msg">
+              <Markdown text={t.answer} />
+            </div>
+          </div>
+        ))}
+        {pending ? (
+          <div>
+            <div class="chat-msg mine">{shortQuestion(pending)}</div>
+            <div class="chat-msg thinking">Thinking…</div>
+          </div>
+        ) : null}
+        {error ? <div class="chat-error">{error}</div> : null}
+        <div ref={end} />
+      </div>
+      <div class="chat-quick">
+        {QUICK.map(([label, q]) => (
+          <button key={label} disabled={!id || asking || !heard} onClick={() => send(q)} title={q}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div class="chat-input">
+        <input
+          placeholder={asking ? "Thinking…" : "Ask about the call…"}
+          value={text}
+          disabled={!id}
+          onInput={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.isComposing) send(text);
+          }}
+        />
       </div>
       <Grip />
-    </div>
-  );
-}
-
-function Section({ label, empty, children }: { label: string; empty: string; children: preact.ComponentChildren }) {
-  const has = Array.isArray(children) ? children.length > 0 : !!children;
-  return (
-    <div class="tracker-section">
-      <div class="tracker-label">{label}</div>
-      {has ? children : <div class="tracker-empty">{empty}</div>}
-    </div>
-  );
-}
-
-function Row({ item, onToggle, children }: { item: TrackerItem; onToggle: (i: TrackerItem) => void; children: preact.ComponentChildren }) {
-  return (
-    <div class={`tracker-row ${item.done ? "done" : ""}`} onClick={() => onToggle(item)} title={item.done ? "Click to bring it back" : "Click to tick it off"}>
-      <span class="tick">{item.done ? "✓" : ""}</span>
-      <div class="tracker-text">{children}</div>
-      <span class="at">{clock(item.at)}</span>
     </div>
   );
 }

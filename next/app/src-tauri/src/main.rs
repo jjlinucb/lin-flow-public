@@ -257,7 +257,7 @@ fn set_taskbar_icon(w: &WebviewWindow) {
 #[cfg(not(windows))]
 fn set_taskbar_icon(_w: &WebviewWindow) {}
 
-fn floating(app: &AppHandle, label: &str, page: &str, width: f64, height: f64) -> tauri::Result<WebviewWindow> {
+fn floating(app: &AppHandle, label: &str, page: &str, width: f64, height: f64, typing: bool) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title(label)
         .inner_size(width, height)
@@ -273,18 +273,18 @@ fn floating(app: &AppHandle, label: &str, page: &str, width: f64, height: f64) -
     #[cfg(target_os = "macos")]
     let builder = builder.accept_first_mouse(true);
     let w = builder.build()?;
-    panel::make_floating(&w);
+    panel::make_floating(&w, typing);
     Ok(w)
 }
 
 fn build_pill(app: &AppHandle) -> tauri::Result<()> {
-    let w = floating(app, "pill", "pill.html", 220.0, PILL_HEIGHT)?;
+    let w = floating(app, "pill", "pill.html", 220.0, PILL_HEIGHT, false)?;
     place_pill(app, &w, 220.0);
     Ok(())
 }
 
 fn build_toast(app: &AppHandle) -> tauri::Result<()> {
-    floating(app, "toast", "toast.html", TOAST_WIDTH, 80.0)?;
+    floating(app, "toast", "toast.html", TOAST_WIDTH, 80.0, false)?;
     Ok(())
 }
 
@@ -296,7 +296,7 @@ const TRACKER_HEIGHT: f64 = 460.0;
 /// sharingType none, Windows' display affinity. Newer Mac capture (ScreenCaptureKit, which Zoom
 /// and Teams use) may not honor it, so hide the panel or share one window when it matters.
 fn build_tracker(app: &AppHandle) -> tauri::Result<()> {
-    let w = floating(app, "tracker", "tracker.html", TRACKER_WIDTH, TRACKER_HEIGHT)?;
+    let w = floating(app, "tracker", "tracker.html", TRACKER_WIDTH, TRACKER_HEIGHT, true)?;
     let _ = w.set_content_protected(true);
     keep_tracker_on_screen(app, &w);
     Ok(())
@@ -447,7 +447,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", NAME, false, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", format!("Open {NAME}"), true, None::<&str>)?;
     let note = MenuItem::with_id(app, "note", "Start Meeting Note", true, None::<&str>)?;
-    let tracker = MenuItem::with_id(app, "tracker", "Show Call Tracker", false, None::<&str>)?;
+    let tracker = MenuItem::with_id(app, "tracker", "Show Call Chat", false, None::<&str>)?;
     let pill = CheckMenuItem::with_id(app, "pill", "Show Pill", true, state.svc.ctx.settings().show_hud, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", format!("Quit {NAME}"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&status, &PredefinedMenuItem::separator(app)?, &open, &note, &tracker, &pill, &PredefinedMenuItem::separator(app)?, &quit])?;
@@ -512,7 +512,7 @@ fn update_tray(app: &AppHandle, state: Option<(&str, &str)>) {
     }
 }
 
-/// The menu bar's meeting items: Start or Stop, and whether "Show Call Tracker" can be chosen.
+/// The menu bar's meeting items: Start or Stop, and whether "Show Call Chat" can be chosen.
 /// It brings back a tracker closed mid-call; before this the only way was the pill's own menu,
 /// and John lost the panel for the rest of the 2026-12-08 11:00 review. A closed tracker also
 /// comes back by itself at the next recording (`on_event`).

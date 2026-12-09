@@ -94,7 +94,7 @@ function Pill() {
           {[
             ["dictation", "Dictations"],
             ["note", "Meeting note"],
-            ["tracker", "Call tracker"],
+            ["tracker", "Call chat"],
             ["dictionary", "Dictionary"],
             ["settings", "Settings"],
           ].map(([item, text]) => (
