@@ -2,8 +2,6 @@
 //! pages in TypeScript; everything they show comes from `linflow-service` as events, and
 //! everything they do is a command below. The menu bar (tray) icon is the app's home.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 mod panel;
 
 use linflow_core::history::HistoryEntry;
@@ -21,8 +19,8 @@ const PILL_BOTTOM_MARGIN: f64 = 110.0;
 const TOAST_WIDTH: f64 = 360.0;
 
 struct Tray {
-    // Only Windows swaps the icon; the Mac's stays as `build_tray` set it.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    // Held for the app's life; the icon itself stays as `build_tray` set it.
+    #[allow(dead_code)]
     icon: TrayIcon,
     status: MenuItem<tauri::Wry>,
     note: MenuItem<tauri::Wry>,
@@ -120,8 +118,6 @@ fn main() {
             save_audio,
             open_data_folder,
             open_log,
-            check_update,
-            install_update,
             toast_action,
             toast_layout,
             toast_hide,
@@ -221,7 +217,6 @@ fn build_main(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .min_inner_size(900.0, 560.0)
         .visible(visible)
         .build()?;
-    set_taskbar_icon(&w);
     let w2 = w.clone();
     w.on_window_event(move |e| {
         if let WindowEvent::CloseRequested { api, .. } = e {
@@ -231,31 +226,6 @@ fn build_main(app: &AppHandle, visible: bool) -> tauri::Result<()> {
     });
     Ok(())
 }
-
-/// Tauri gives a window only its small icon (tao's `set_window_icon` is ICON_SMALL), and the
-/// Windows taskbar shows the big one, so the main window sat on the taskbar as a blank page
-/// (MBC262, 2026-11-02). This hands it the exe's own icon as the big one.
-#[cfg(windows)]
-fn set_taskbar_icon(w: &WebviewWindow) {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_SHARED, SM_CXICON, SM_CYICON, WM_SETICON,
-    };
-    let Ok(h) = w.hwnd() else { return };
-    unsafe {
-        let Ok(module) = GetModuleHandleW(PCWSTR::null()) else { return };
-        // The id tauri-build gives the app icon in the exe's resources (MAKEINTRESOURCE).
-        let id = PCWSTR(tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID as usize as *const u16);
-        let (cx, cy) = (GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON));
-        let Ok(icon) = LoadImageW(Some(HINSTANCE(module.0)), id, IMAGE_ICON, cx, cy, LR_SHARED) else { return };
-        let _ = SendMessageW(HWND(h.0 as _), WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(icon.0 as isize)));
-    }
-}
-
-#[cfg(not(windows))]
-fn set_taskbar_icon(_w: &WebviewWindow) {}
 
 fn floating(app: &AppHandle, label: &str, page: &str, width: f64, height: f64) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
@@ -293,7 +263,7 @@ const TRACKER_HEIGHT: f64 = 460.0;
 
 /// The call tracker, at the right edge of the screen near the top, where a call's own window
 /// rarely puts anything. Content protection asks to leave it out of screen shares: the Mac's
-/// sharingType none, Windows' display affinity. Newer Mac capture (ScreenCaptureKit, which Zoom
+/// sharingType none. Newer Mac capture (ScreenCaptureKit, which Zoom
 /// and Teams use) may not honor it, so hide the panel or share one window when it matters.
 fn build_tracker(app: &AppHandle) -> tauri::Result<()> {
     let w = floating(app, "tracker", "tracker.html", TRACKER_WIDTH, TRACKER_HEIGHT)?;
@@ -338,8 +308,8 @@ fn whole_screen(app: &AppHandle) -> (f64, f64, f64, f64) {
 }
 
 /// The saved spot when there is one, otherwise bottom center. Saved in the Mac app's own
-/// convention on the Mac (the pill's bottom edge, up from the bottom of the main screen), so the
-/// setting carries over at cutover; top left elsewhere. The whole screen counts, menu bar
+/// convention (the pill's bottom edge, up from the bottom of the main screen), so the setting
+/// carried over at cutover. The whole screen counts, menu bar
 /// included: John keeps the pill level with the menu bar, and clamping to the usable area pushed
 /// it down under it (2026-11-02).
 fn place_pill(app: &AppHandle, w: &WebviewWindow, width: f64) {
@@ -347,14 +317,11 @@ fn place_pill(app: &AppHandle, w: &WebviewWindow, width: f64) {
     let (x0, y0, sw, sh) = screen(app);
     let (fx, fy, fw, fh) = whole_screen(app);
     let (x, y) = match (s.hud_x, s.hud_y) {
-        (Some(x), Some(y)) if cfg!(target_os = "macos") => (x, from_bottom(fy, fh, y)),
-        (Some(x), Some(y)) => (x, y),
+        (Some(x), Some(y)) => (x, from_bottom(fy, fh, y)),
         _ => (x0 + (sw - width) / 2.0, y0 + sh - PILL_BOTTOM_MARGIN - PILL_HEIGHT),
     };
-    // Windows keeps it off the taskbar, as before.
-    let (cx, cy, cw, ch) = if cfg!(target_os = "macos") { (fx, fy, fw, fh) } else { (x0, y0, sw, sh) };
-    let x = x.clamp(cx - width + 40.0, cx + cw - 40.0);
-    let y = y.clamp(cy, cy + ch - PILL_HEIGHT);
+    let x = x.clamp(fx - width + 40.0, fx + fw - 40.0);
+    let y = y.clamp(fy, fy + fh - PILL_HEIGHT);
     let _ = w.set_position(LogicalPosition::new(x, y));
 }
 
@@ -386,14 +353,7 @@ fn apply_dock(app: &AppHandle, show: bool) {
 // which lin-wud#194 deleted (read it with `git show 459dfda^:mac/Sources/LinWUD/Icon.swift` there
 // to redraw it). Lin WUD and Zap gave up their own menu bar items, so this is the one icon
 // for all three (John, 2026-11-10). It is not a mic and has no recording look, because macOS
-// already draws its own orange mic while one is open, and no app can hide that. Windows has no
-// such indicator and shows a tray icon as it is, so there it is the Lin Flow mark, with a red dot
-// while recording, as the C# app had.
-#[cfg(windows)]
-const TRAY_IDLE: &[u8] = include_bytes!("../icons/windows/tray.png");
-#[cfg(windows)]
-const TRAY_BUSY: &[u8] = include_bytes!("../icons/windows/tray-recording.png");
-#[cfg(not(windows))]
+// already draws its own orange mic while one is open, and no app can hide that.
 const TRAY_IDLE: &[u8] = include_bytes!("../icons/tray@2x.png");
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -457,13 +417,6 @@ fn update_tray(app: &AppHandle, state: Option<(&str, &str)>) {
     let _ = t.note.set_text(note);
     let _ = t.tracker.set_enabled(tracker);
     let _ = t.pill.set_checked(s.ctx.settings().show_hud);
-    #[cfg(windows)]
-    {
-        let busy = phase == "recording" || recording;
-        if let Ok(img) = tauri::image::Image::from_bytes(if busy { TRAY_BUSY } else { TRAY_IDLE }) {
-            let _ = t.icon.set_icon(Some(img));
-        }
-    }
 }
 
 /// The menu bar's meeting items: Start or Stop, and whether "Show Call Tracker" can be chosen.
@@ -527,7 +480,7 @@ fn pill_moved(handle: AppHandle, app: State<'_, App>) {
     let scale = w.scale_factor().unwrap_or(1.0);
     let (x, y) = (pos.x as f64 / scale, pos.y as f64 / scale);
     let (_, fy, _, fh) = whole_screen(&handle);
-    let saved_y = if cfg!(target_os = "macos") { from_bottom(fy, fh, y) } else { y };
+    let saved_y = from_bottom(fy, fh, y);
     app.svc.ctx.update_settings(|s| {
         s.hud_x = Some(x);
         s.hud_y = Some(saved_y);
@@ -769,18 +722,6 @@ fn open_data_folder(handle: AppHandle, app: State<'_, App>) {
 fn open_log(handle: AppHandle) {
     use tauri_plugin_opener::OpenerExt;
     let _ = handle.opener().open_path(linflow_service::logging::path().display().to_string(), None::<&str>);
-}
-
-#[tauri::command]
-async fn check_update(app: State<'_, App>) -> Cmd<linflow_service::update::UpdateView> {
-    Ok(app.svc.check_update())
-}
-
-/// Starts the swap, then quits so PowerShell can replace the files. It opens Lin Flow again.
-#[tauri::command]
-async fn install_update(handle: AppHandle, app: State<'_, App>) -> Cmd<()> {
-    app.svc.install_update()?;
-    shutdown(&handle);
 }
 
 // MARK: commands: notes

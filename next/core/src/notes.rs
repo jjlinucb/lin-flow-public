@@ -84,14 +84,9 @@ pub struct AudioExportRecord {
     pub title: String,
 }
 
-/// A note's title as a file name. Finder shows a ":" as "/", and "/" separates folders. Windows
-/// refuses a few more.
+/// A note's title as a file name. Finder shows a ":" as "/", and "/" separates folders.
 pub fn file_name(title: &str, ext: &str) -> String {
-    let mut name = title.replace(':', ".").replace('/', "-");
-    if cfg!(windows) {
-        name = name.replace(['\\', '*', '?', '"', '<', '>', '|'], "-");
-    }
-    let mut name = name.trim().to_string();
+    let mut name = title.replace(':', ".").replace('/', "-").trim().to_string();
     if name.is_empty() || name.starts_with('.') {
         name = format!("Meeting{name}");
     }

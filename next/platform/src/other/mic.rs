@@ -1,4 +1,4 @@
-//! The microphone on any other OS: the names `mic.rs` has on the Mac and Windows, so the service
+//! The microphone on any other OS: the names `mic.rs` has on the Mac, so the service
 //! and the CLI build and test in CI. Nothing opens.
 
 use crate::OnChunk;

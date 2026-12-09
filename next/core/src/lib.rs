@@ -1,5 +1,5 @@
 //! Lin Flow's shared core. Everything here is plain Rust with no operating-system calls, so it
-//! is the same code on the Mac and on Windows and runs under `cargo test` anywhere.
+//! runs under `cargo test` anywhere, Linux CI included.
 
 pub mod audio;
 pub mod audio_export;
@@ -20,5 +20,4 @@ pub mod repair;
 pub mod settings;
 pub mod sync;
 pub mod text;
-pub mod update;
 pub mod wav;

@@ -172,10 +172,9 @@ pub fn doctor(args: &[String]) {
     let dir = paths::data_dir();
     line(dir.is_dir(), "data folder", dir.display().to_string());
     let settings = linflow_core::settings::SettingsFile::load(&paths::settings_file()).values;
-    let platform = linflow_core::hotkey::Platform::current();
     // No setting means the default, as in the app.
-    let key = if settings.hotkey.is_empty() { Some(linflow_service::context::default_hotkey()) } else { linflow_core::hotkey::Hotkey::parse(&settings.hotkey, platform) };
-    line(key.is_some(), "talk key", key.map(|k| k.label(platform)).unwrap_or_else(|| format!("'{}' is not a key this computer has", settings.hotkey)));
+    let key = if settings.hotkey.is_empty() { Some(linflow_service::context::default_hotkey()) } else { linflow_core::hotkey::Hotkey::parse(&settings.hotkey) };
+    line(key.is_some(), "talk key", key.map(|k| k.label()).unwrap_or_else(|| format!("'{}' is not a key this computer has", settings.hotkey)));
     let model = models::locate(&settings.model_id);
     line(model.is_some(), "speech model", model.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| format!("{} is not installed: linflow download {}", settings.model_id, settings.model_id)));
     line(!settings.use_vad || models::vad_model_path().is_some(), "voice detector", models::vad_model_path().map(|p| p.display().to_string()).unwrap_or_else(|| "not installed: linflow download vad".into()));

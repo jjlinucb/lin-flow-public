@@ -13,15 +13,14 @@ Both numbers are steady-state inference on an M1 Pro, measured through the app's
 
 ## What is in this repository
 
-The repo holds three versions of the same app. They share file formats and most test cases.
+The repo holds two versions of the same Mac app. They share file formats and most test cases.
 
 | Folder | What it is | Status |
 |---|---|---|
-| `Package.swift`, `Sources/` | The macOS app in Swift. Everything below describes it. | The one in daily use |
-| `windows/` | A C# port for Windows, built on the same whisper.cpp libraries | Works. See `windows/README-WINDOWS.md` |
-| `next/` | A rebuild in Rust with a Tauri window, meant to replace both | In progress. The plan is in `rebuild/` |
+| `next/` | The rebuild in Rust with a Tauri window. Built and installed by `next/scripts/mac-build.sh --install` | The one in daily use since 2026-10-24 |
+| `Package.swift`, `Sources/` | The original app in Swift. Most of this README describes it. | Retired |
 
-A dictionary, history or notes folder written by one loads unchanged in the other two.
+A dictionary, history or notes folder written by one loads unchanged in the other. A Windows port existed until 2026-12-09 and was removed; git history has it.
 
 ## Install
 
@@ -210,7 +209,7 @@ Everything visual lives in a handful of files:
 
 ### Your data stays out of the repo
 
-Dictation history, the dictionary and notes live in `~/Library/Application Support/Lin Flow`, outside the repo, so nothing you push can touch them. The same goes for test data made from real dictation: the Windows port's `CleanCorpusTests` read `test-corpus/clean-corpus.json` from that folder and skip every case when it isn't there. A fresh clone runs zero corpus cases, and that's correct.
+Dictation history, the dictionary and notes live in `~/Library/Application Support/Lin Flow`, outside the repo, so nothing you push can touch them. The same goes for test data made from real dictation: tests that need it read it from that folder and skip when it isn't there. A fresh clone runs zero corpus cases, and that's correct.
 
 After pulling changes, rebuild to run them as the real app:
 
@@ -227,8 +226,7 @@ A `git pull` on its own changes nothing about the installed app. The rebuild rep
 | Suite | Command | Runs on |
 |---|---|---|
 | Swift selftest | `swift build && .build/debug/LinFlow selftest` | macOS only |
-| Windows port | `dotnet test windows/LinFlow.Tests` | Any OS with the .NET 8 SDK |
-| Rust rebuild | `cd next && cargo test --workspace --exclude lin-flow-next` | macOS, Linux, Windows |
+| Rust rebuild | `cd next && cargo test --workspace` | macOS (Linux without the app crate) |
 | Rebuild's window | `cd next/app && npm ci && npm test` | Anywhere with Node 22 |
 
 The Swift app has no XCTest target because the Command Line Tools ship without XCTest, so `linflow selftest` is the test suite. The Rust app crate is left out on Linux because it needs WebKitGTK. Everything under it builds against the platform crate's stand-ins. `.github/workflows/` runs all of these.

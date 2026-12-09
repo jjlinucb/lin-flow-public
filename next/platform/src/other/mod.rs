@@ -3,7 +3,7 @@
 use crate::{App, OnChunk, OnRecord, OnSignal};
 use linflow_core::hotkey::Hotkey;
 
-pub(crate) const UNSUPPORTED: &str = "Lin Flow runs on macOS and Windows.";
+pub(crate) const UNSUPPORTED: &str = "Lin Flow runs on macOS.";
 
 pub struct HotkeyListener;
 

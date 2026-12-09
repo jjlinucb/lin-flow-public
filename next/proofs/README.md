@@ -6,7 +6,7 @@ difference.
 
 `cargo test` runs it all. `core/tests/proofs.rs` has Lean check every proof and confirms
 `vectors.json` is what the models answer today. CI's Linux job installs Lean for it. Where Lean
-is missing (Windows, a cloud session) that test passes with a note, and the tie-in tests below
+is missing (a cloud session) that test passes with a note, and the tie-in tests below
 still run.
 
 ## The promises

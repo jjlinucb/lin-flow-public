@@ -157,10 +157,6 @@ class Mock {
         if (i) i.done = !i.done;
         return r(structuredClone(tracker));
       }
-      case "check_update":
-        return r({ current: "caafe1d", latest: "b0168ec", published: "2026-10-27", newer: true, error: null });
-      case "install_update":
-        throw "The browser preview cannot update.";
       case "press": {
         this.setState("recording", "Recording…");
         const t0 = Date.now();
@@ -244,8 +240,6 @@ class Mock {
           dataDir: "~/Library/Application Support/Lin Flow Next",
           logPath: "~/Library/Logs/Lin Flow/lin-flow.log",
           trusted: true,
-          // ?platform=windows previews the Windows-only rows, such as Updates.
-          platform: new URLSearchParams(location.search).get("platform") === "windows" ? "windows" : "mac",
         } satisfies SettingsView);
       case "set_settings":
         Object.assign(settings, a.settings);

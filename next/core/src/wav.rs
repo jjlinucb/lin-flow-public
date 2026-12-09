@@ -4,7 +4,7 @@
 //! crash, a force quit or a dead battery reading as 0 seconds in every player, with all of its
 //! audio still in the file (verified 2026-09-17 on the Mac). This one brings the header up to
 //! date about once a second, so a crash costs at most the last second, and `repair_header` fixes
-//! any WAV from the file size. A port of the Swift `WAVWriter`, which the Windows app shares.
+//! any WAV from the file size. A port of the Swift `WAVWriter`.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -242,7 +242,7 @@ pub fn repair_header(path: &Path) -> std::io::Result<bool> {
 }
 
 /// The samples of a 16-bit mono WAV as floats, read straight from its data chunk. Divided by
-/// 32768 as Core Audio and the Windows app read them, though both write with 32767.
+/// 32768 as Core Audio reads them, though it writes with 32767.
 pub fn read_pcm16(path: &Path) -> std::io::Result<Vec<f32>> {
     let info = info(path).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "not a WAV"))?;
     if info.bits != 16 || info.channels != 1 {

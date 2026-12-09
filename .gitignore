@@ -8,7 +8,4 @@ __pycache__/
 .build/
 .swiftpm/
 *.xcodeproj
-windows/**/bin/
-windows/**/obj/
-windows/native/
 

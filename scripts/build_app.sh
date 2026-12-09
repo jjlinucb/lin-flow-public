@@ -112,7 +112,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 # Stamp the build so `Get Info` tells builds apart.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d.%H%M)" "$APP/Contents/Info.plist"
 # And with the commit it was built from, which scripts/fleet.sh reads back to tell whether this
-# Mac runs the newest app. The Windows build carries its commit in its version the same way.
+# Mac runs the newest app.
 # A tree with uncommitted changes is marked, since no commit reproduces it.
 if COMMIT=$(git rev-parse HEAD 2>/dev/null); then
     git diff --quiet HEAD -- 2>/dev/null || COMMIT="$COMMIT-dirty"

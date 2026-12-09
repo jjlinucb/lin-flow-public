@@ -4,7 +4,7 @@
 //! began, and when the call ended ("okay bye", then Zoom closed) the note kept recording until he
 //! stopped it by hand. Every call app opens the microphone for the length of the call, muted or
 //! not, and lets go of it when the call ends, so the operating system's list of apps using the
-//! microphone is the signal: the Mac's audio process objects, Windows' capability access store.
+//! microphone is the signal: the Mac's audio process objects.
 //! This half has no clock and no OS calls: the platform reports what it sees every few seconds
 //! and the detector says what to offer.
 
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 pub struct Observation {
     /// Seconds on any steady clock.
     pub at: f64,
-    /// Apps holding the microphone right now, by bundle id (Mac) or executable name (Windows).
+    /// Apps holding the microphone right now, by bundle id.
     pub mic_users: Vec<String>,
     /// A meeting note is recording, and the app it was offered for, if any.
     pub recording: Option<Recording>,
