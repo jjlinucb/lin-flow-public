@@ -1,5 +1,9 @@
 # Verification: how an agent alone knows each area is right
 
+> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
+> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
+> has them. Read what follows as the record of how the rebuild was planned.
+
 **Updated:** 2026-10-02. **Status:** in use, for John's review. The laws at the end need his
 verdict, one by one.
 
@@ -28,7 +32,6 @@ What none of these can reach is listed at the end: the parts that need a person 
 | Engine speed | `next/target/release/linflow bench scripts/testdata/test.wav` | 0.15 s Parakeet, about 1.3 s Whisper turbo on the M1 Pro |
 | Dictation end to end, no hardware | `linflow service-test scripts/testdata/test.wav` | Transcribed in 0.17 s, one history row, in a temp folder |
 | The system edge, read only | `linflow platform-check` | Trust, frontmost app, microphone users, devices read on the Mac |
-| The Windows build | `bash next/scripts/check-windows.sh`, then clippy with the same target | Compiles and lints clean |
 | The Linux build, as CI runs it | `bash next/scripts/check-linux.sh` | Lints clean. Its first run found the service calling the microphone module Linux lacked (10-02) |
 | Everything else in Rust | `cargo test --workspace`, `cargo clippy --workspace --all-targets` | 113 tests pass, the 18 laws among them, no warnings |
 | The window | `npm --prefix next/app test` and `npm --prefix next/app run build` | 16 tests pass, types check |

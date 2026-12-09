@@ -6,12 +6,12 @@
     python3 scripts/test-plan.py --dry-run        # print what would be sent, send nothing
     python3 scripts/test-plan.py --json           # every probability, for tuning
 
-Code finds the candidates: each selftest area, each Windows test class, each probe, and the live
-checks in LIVE below, which exist only as John's hands on a real computer. Jev, TypeSafe's decision
-model, then answers one yes/no question per candidate: could this diff change what it covers? Code
-owns the policy. A whole suite runs whenever its sources changed, whatever Jev says, because the
-Mac selftest takes seconds and the Windows tests about one. What Jev adds is the rest: which areas
-to read or add cases to, which probes, and which live checks on which computer.
+Code finds the candidates: each selftest area, each probe, and the live checks in LIVE below,
+which exist only as John's hands on a real computer. Jev, TypeSafe's decision model, then answers
+one yes/no question per candidate: could this diff change what it covers? Code owns the policy. A
+whole suite runs whenever its sources changed, whatever Jev says, because each takes a minute or
+less. What Jev adds is the rest: which areas to read or add cases to, which probes, and which live
+checks.
 
 The key comes from TYPESAFE_API_KEY or ~/.config/typesafe/key. Only the diff leaves this computer,
 and not all of it: the paths in PRIVATE are named but never sent, since clean-corpus.json is John's
@@ -33,9 +33,9 @@ MODEL = "jev-latest"
 KEY_FILE = os.path.expanduser("~/.config/typesafe/key")
 
 # Named in the plan, never sent.
-PRIVATE = ["windows/LinFlow.Tests/Fixtures/*", "*.md", "*.jsonl", "*.wav", "*.env", "*.env.*"]
+PRIVATE = ["*.md", "*.jsonl", "*.wav", "*.env", "*.env.*"]
 # Neither named nor sent.
-IGNORED = ["*/bin/*", "*/obj/*", ".build/*", "dist/*", "*.lock", "Package.resolved"]
+IGNORED = ["*/node_modules/*", "*/target/*", ".build/*", "dist/*", "*.lock", "Package.resolved"]
 
 NEEDED = 0.5   # at or above: listed as needed
 MAYBE = 0.2    # at or above: listed as worth a look
@@ -43,13 +43,13 @@ PER_FILE_LINES = 160
 DIFF_CHARS = 40_000
 BATCH = 12     # questions per request, to stay well under 32k tokens
 
-PROJECT = ("Lin Flow is John's dictation app. The Mac app is Swift (Sources/LinFlowCore is the logic, "
-           "Sources/LinFlow the app, its window and the selftest). The Windows app is a C# port in "
-           "windows/, whose Core mirrors the Mac's cleanup, numbers, learning, notes and history formats "
-           "case for case. Hold a talk key, speak, and the cleaned text is pasted where the cursor is. "
-           "It also records meetings, learns from the fixes John makes after a paste, and sends daily "
-           "word counts to a shared Supabase table. Three computers run it: John's Mac, and two Windows "
-           "laptops, DESK-01 and LAPTOP-02.")
+PROJECT = ("Lin Flow is John's dictation app, on his Mac only. The app in use is Lin Flow Next in next/: "
+           "a Rust core (next/core), the speech engines (next/engine), the macOS layer (next/platform), "
+           "the running service (next/service), a CLI (next/cli) and a Tauri window in TypeScript "
+           "(next/app). The retired Swift app is in Sources/. Hold a talk key, speak, and the cleaned "
+           "text is pasted where the cursor is. It also records meetings with a call tracker tied to "
+           "the calendar, learns from the fixes John makes after a paste, and syncs its dictionary and "
+           "daily word counts through Supabase.")
 
 # Checks that only a person at a real computer can make. `when` says what makes one necessary.
 LIVE = [
@@ -63,22 +63,12 @@ LIVE = [
      "Mac learning from edits: PasteWatcher readback, LearnedCorrections, CorrectionLearning, ToastPanel"),
     ("live:mac-window", "Mac", "Open the Mac window's sections and look at what changed",
      "the Mac dashboard window, its SwiftUI views, Settings, the menu bar menu, the pill"),
-    ("live:mac-install", "Mac", "Install on the Mac with build_app.sh --install and confirm the grants and the Fn tap survive",
-     "the Mac build and install: build_app.sh, signing, Info.plist, entitlements, Package.swift"),
-    ("live:win-dictation", "DESK-01 and LAPTOP-02", "Dictate on both Windows laptops and read what pasted",
-     "the Windows dictation path: capture, engines, the C# cleanup, the talk-key chord, paste"),
-    ("live:win-meeting-note", "DESK-01 and LAPTOP-02", "Record a meeting note on Windows, then kill it and run notes-repair",
-     "Windows meeting recording, WavWriter, NotesStore, the Ollama running notes and summaries"),
-    ("live:win-learning", "DESK-01 and LAPTOP-02", "Fix a pasted word on Windows and read the readback lines in app.log",
-     "Windows learning from edits: FieldReader, UI Automation, ReadbackWatch, the learner"),
-    ("live:win-install", "DESK-01 and LAPTOP-02", "Publish with release.ps1 and install with install-latest.ps1 on each laptop",
-     "Windows packaging and install: release.ps1, install-latest.ps1, package.sh, the csproj files, doctor"),
-    ("live:shared-totals", "all three", "Dictate, then look for this computer's row in the Supabase table",
-     "the shared word totals: TotalsSync.swift, SharedTotals.cs, setup-sync.sh, sync-schema.sql, sync.env"),
-    ("live:fleet", "each computer", "Run fleet.sh update, schedule on and status on the computer the change is for, and read fleet.log",
-     "keeping all three computers on one build: fleet.sh, its schedule (launchd on the Mac, Task Scheduler on Windows), fleet-schema.sql, the devices table"),
-    ("live:shared-dictionary", "two computers", "Add a word in the Dictionary on one computer, then look for it on another within ten minutes",
-     "the shared dictionary: DictionarySync.swift, DictionarySync.cs, vocab.txt, replacements.txt, dictionary-sync.json, dictionary-schema.sql"),
+    ("live:mac-install", "Mac", "Install with next/scripts/mac-build.sh --install and confirm the grants and the Fn tap survive",
+     "the Mac build and install: mac-build.sh, signing, tauri.conf.json, Cargo.toml, the app crate"),
+    ("live:shared-totals", "Mac", "Dictate, then look for this computer's row in the Supabase table",
+     "the shared word totals: next/core/src/sync, setup-sync.sh, sync-schema.sql, sync.env"),
+    ("live:shared-dictionary", "Mac", "Add a word in the Dictionary, then look for its row in Supabase within ten minutes",
+     "the shared dictionary: next/core/src/sync/dictionary.rs, vocab.txt, replacements.txt, dictionary-sync.json, dictionary-schema.sql"),
 ]
 
 
@@ -127,18 +117,7 @@ def candidates():
             "id": "mac:" + m.group(1).lower(), "kind": "Mac selftest area", "where": f"{root}/{name}",
             "covers": doc_comment(text, ["///"]), "cases": labels[:30],
         })
-    root = "windows/LinFlow.Tests"
-    for name in sorted(os.listdir(root)):
-        if not name.endswith("Tests.cs"):
-            continue
-        text = read(os.path.join(root, name))
-        tests = re.findall(r"public (?:async Task|void) (\w+)\(", text)
-        found.append({
-            "id": "win:" + name[:-3], "kind": "Windows test class", "where": f"{root}/{name}",
-            "covers": doc_comment(text, ["///"]) or name[:-8],
-            "cases": [t.replace("_", " ") for t in tests[:30]],
-        })
-    for root, prefixes in [("scripts/probes", ["//"]), ("windows/scripts/probes", ["#", "//"])]:
+    for root, prefixes in [("scripts/probes", ["//"])]:
         for name in sorted(os.listdir(root)):
             path = os.path.join(root, name)
             text = read(os.path.join(path, "Program.cs") if os.path.isdir(path) else path)
@@ -223,35 +202,22 @@ def suites(files):
     if any(p.startswith(("Sources/", "Package.swift")) for p in paths):
         run.append(("Mac selftest", "swift build --build-system native -Xswiftc -sdk -Xswiftc "
                     "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk && .build/debug/LinFlow selftest"))
-    if any(p.startswith("windows/") and not p.endswith(".md") for p in paths):
-        run.append(("Windows tests", "~/.dotnet/dotnet test windows/LinFlow.sln"))
+    window = [p for p in paths if p.startswith("next/app/") and not p.startswith("next/app/src-tauri/")]
+    if any(p.startswith("next/") and p not in window and not p.endswith(".md") for p in paths):
+        run.append(("Next's Rust suite", "cd next && LINFLOW_DATA_DIR=$(mktemp -d) cargo test --workspace && "
+                    "cargo clippy --workspace --all-targets -- -D warnings"))
+    if window:
+        run.append(("Next's window", "cd next/app && npm ci && npm test && npm run build"))
     return run
 
 
 def reachable(cid, files):
-    """A platform's own checks cannot fail when none of its code changed, whatever Jev says.
-    A Mac change that Windows mirrors is caught by `mirrored` instead."""
+    """The Swift app's own checks cannot fail when none of its code changed, whatever Jev says."""
     code = [f["path"] for f in files if not f["path"].endswith(".md")]
     mac = any(p.startswith(("Sources/", "Package.swift", "scripts/build_app.sh", "scripts/probes/")) for p in code)
-    win = any(p.startswith("windows/") for p in code)
     if cid.startswith(("mac:", "probe:axdrive", "probe:hotkeypost", "probe:winshot")):
         return mac
-    if cid.startswith(("win:", "probe:installer-probe", "probe:uia-slots", "probe:readback-probe", "probe:window-probe")):
-        return win
-    if cid.startswith("live:mac-"):
-        return any(not p.startswith("windows/") for p in code)
-    if cid.startswith("live:win-"):
-        return any(not p.startswith("Sources/") for p in code)
     return bool(code)
-
-
-def mirrored(files):
-    """Mac logic that Windows ports case for case: a change there usually needs its twin."""
-    twins = {"TextCleaner", "NumberWords", "GlossaryMatcher", "LearnedCorrections", "PasteWatcher",
-             "RunningNotes", "NotesStore", "History", "WAVWriter", "TotalsSync", "Snippets"}
-    mac = {os.path.splitext(os.path.basename(f["path"]))[0] for f in files if f["path"].startswith("Sources/LinFlowCore/")}
-    win = {f["path"] for f in files if f["path"].startswith("windows/") and not f["path"].endswith(".md")}
-    return sorted(mac & twins) if not win else []
 
 
 def main():
@@ -303,9 +269,7 @@ def main():
     print(f"From `{a.base}` to `{a.head}`, {len(files)} files. Suggested by Jev (`scripts/test-plan.py`).\n")
     for name, cmd in suites(files):
         print(f"- [ ] **{name}**, in full: `{cmd}`")
-    for twin in mirrored(files):
-        print(f"- [ ] **Windows port:** `{twin}` changed on the Mac and nothing under `windows/` did.")
-    sections = [("Mac selftest areas", "mac:"), ("Windows test classes", "win:"), ("Probes", "probe:")]
+    sections = [("Mac selftest areas", "mac:"), ("Probes", "probe:")]
     for title, prefix in sections:
         need, maybe = group(prefix, NEEDED), group(prefix, MAYBE, NEEDED)
         if need or maybe:

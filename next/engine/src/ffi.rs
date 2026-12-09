@@ -1,8 +1,7 @@
 //! whisper.cpp v1.9.1's libwhisper, libparakeet and libggml, loaded at run time.
 //!
-//! The same binaries everywhere: Homebrew's on the Mac, the official `whisper-bin-x64.zip` release
-//! on Windows. Loading them at run time rather than linking means the app starts, and says what is
-//! missing, on a computer without them, and the build needs no import libraries.
+//! Homebrew's builds. Loading them at run time rather than linking means the app starts, and says
+//! what is missing, on a computer without them.
 //!
 //! The struct layouts are transcribed from the v1.9.1 headers. The params structs are passed and
 //! returned by value, so a layout mistake shifts every field after it. Two guards: the test below
@@ -199,8 +198,6 @@ pub struct Api {
 unsafe impl Send for Api {}
 unsafe impl Sync for Api {}
 
-#[cfg(target_os = "windows")]
-const NAMES: [(&str, &[&str]); 4] = [("ggml-base", &["ggml-base.dll"]), ("ggml", &["ggml.dll"]), ("whisper", &["whisper.dll"]), ("parakeet", &["parakeet.dll"])];
 #[cfg(target_os = "macos")]
 const NAMES: [(&str, &[&str]); 4] = [
     ("ggml-base", &["libggml-base.0.dylib", "libggml-base.dylib"]),
@@ -208,7 +205,7 @@ const NAMES: [(&str, &[&str]); 4] = [
     ("whisper", &["libwhisper.1.dylib", "libwhisper.dylib"]),
     ("parakeet", &["libparakeet.1.dylib", "libparakeet.dylib"]),
 ];
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 const NAMES: [(&str, &[&str]); 4] = [
     ("ggml-base", &["libggml-base.so.0", "libggml-base.so"]),
     ("ggml", &["libggml.so.0", "libggml.so"]),
@@ -241,17 +238,7 @@ pub fn search_dirs() -> Vec<PathBuf> {
 }
 
 fn open(path: &Path) -> Result<Library, libloading::Error> {
-    #[cfg(windows)]
-    {
-        // Resolve the library's own dependencies (ggml-base.dll, the CPU backends) from its
-        // folder rather than only the executable's.
-        const LOAD_WITH_ALTERED_SEARCH_PATH: u32 = 0x0000_0008;
-        unsafe { libloading::os::windows::Library::load_with_flags(path, LOAD_WITH_ALTERED_SEARCH_PATH).map(Library::from) }
-    }
-    #[cfg(not(windows))]
-    unsafe {
-        Library::new(path)
-    }
+    unsafe { Library::new(path) }
 }
 
 fn find(files: &[&str], dirs: &[PathBuf]) -> Option<PathBuf> {
@@ -287,7 +274,7 @@ fn load_api() -> Result<Api, String> {
     for (name, files) in NAMES {
         let path = find(files, &dirs).ok_or_else(|| {
             format!(
-                "The speech library {name} is not installed (looked for {} in {}). On the Mac: brew install whisper.cpp. On Windows: put the whisper.cpp v1.9.1 DLLs beside linflow.exe.",
+                "The speech library {name} is not installed (looked for {} in {}). Install it with: brew install whisper.cpp.",
                 files[0],
                 dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
             )

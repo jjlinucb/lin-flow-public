@@ -16,13 +16,12 @@ pub mod meeting;
 pub mod notes;
 pub mod readback;
 pub mod sync;
-pub mod update;
 
 pub use context::Context;
 pub use events::{DictationState, Event, NoteEvent, Sink, Toast, ToastAction};
 
 use linflow_core::history::{self, HistoryEntry};
-use linflow_core::hotkey::{Hotkey, HotkeyRecorder, Platform, Recorded, Signal};
+use linflow_core::hotkey::{Hotkey, HotkeyRecorder, Recorded, Signal, MAC_ESCAPE};
 use linflow_core::models;
 use linflow_core::notes::{MeetingNote, QuestionTurn, TranscriptSegment};
 use linflow_core::settings::Settings;
@@ -94,7 +93,6 @@ pub struct SettingsView {
     pub data_dir: String,
     pub log_path: String,
     pub trusted: bool,
-    pub platform: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -171,7 +169,7 @@ impl Service {
                     match HotkeyListener::start(me.ctx.hotkey(), on_signal) {
                         Ok(l) => {
                             *me.hotkey.lock().unwrap() = Some(l);
-                            log::info!("talk key: {}", me.ctx.hotkey().label(Platform::current()));
+                            log::info!("talk key: {}", me.ctx.hotkey().label());
                             if me.dictation.hotkey_failed.swap(false, std::sync::atomic::Ordering::Relaxed) && me.ctx.engine.is_loaded() {
                                 me.dictation.set_state(DictationState::Idle);
                             }
@@ -205,7 +203,7 @@ impl Service {
         StatusView {
             phase: s.phase().into(),
             label: s.label(),
-            hotkey_label: self.ctx.hotkey().label(Platform::current()),
+            hotkey_label: self.ctx.hotkey().label(),
             model: self.ctx.engine.describe().map(|(m, _)| m),
             recording_note: self.meetings.recording_id(),
             elapsed: self.meetings.elapsed(),
@@ -215,12 +213,12 @@ impl Service {
     // MARK: talk key
 
     pub fn set_hotkey(&self, raw: &str) -> Result<(), String> {
-        let key = Hotkey::parse(raw, Platform::current()).ok_or("That is not a key Lin Flow can use.")?;
-        self.ctx.update_settings(|s| s.hotkey = key.raw_value(Platform::current()));
+        let key = Hotkey::parse(raw).ok_or("That is not a key Lin Flow can use.")?;
+        self.ctx.update_settings(|s| s.hotkey = key.raw_value());
         if let Some(l) = self.hotkey.lock().unwrap().as_ref() {
             l.set_hotkey(key.clone());
         }
-        log::info!("talk key set to {}", key.label(Platform::current()));
+        log::info!("talk key set to {}", key.label());
         Ok(())
     }
 
@@ -233,11 +231,10 @@ impl Service {
             return;
         };
         self.dictation.suspend(true);
-        let escape = if Platform::current() == Platform::Mac { 53 } else { 0x1B };
         let mut recorder = HotkeyRecorder::default();
         let me = self.clone();
         listener.set_recorder(Some(Box::new(move |event| {
-            match recorder.handle(event, escape) {
+            match recorder.handle(event, MAC_ESCAPE) {
                 Recorded::Pending => true,
                 done => {
                     // Off the listener's thread: it holds the lock the recorder is cleared under.
@@ -260,8 +257,8 @@ impl Service {
         self.dictation.suspend(false);
         match done {
             Recorded::Done(key) => {
-                let raw = key.raw_value(Platform::current());
-                let label = key.label(Platform::current());
+                let raw = key.raw_value();
+                let label = key.label();
                 let _ = self.set_hotkey(&raw);
                 self.ctx.emit(Event::HotkeyRecorded { raw: Some(raw), label: Some(label) });
             }
@@ -272,7 +269,6 @@ impl Service {
     // MARK: settings
 
     pub fn settings_view(&self) -> SettingsView {
-        let p = Platform::current();
         let installed: Vec<String> = models::installed().iter().map(|p| models::id_from_path(p)).collect();
         let mut views: Vec<ModelView> = models::KNOWN
             .iter()
@@ -289,14 +285,14 @@ impl Service {
             views.push(ModelView { label: id.clone(), id, installed: true, size_mb: 0, note: String::new() });
         }
         let key = self.ctx.hotkey();
-        let mut presets: Vec<(String, String)> = Hotkey::presets(p).iter().map(|h| (h.raw_value(p), h.label(p))).collect();
-        if !presets.iter().any(|(r, _)| *r == key.raw_value(p)) {
-            presets.push((key.raw_value(p), key.label(p)));
+        let mut presets: Vec<(String, String)> = Hotkey::presets().iter().map(|h| (h.raw_value(), h.label())).collect();
+        if !presets.iter().any(|(r, _)| *r == key.raw_value()) {
+            presets.push((key.raw_value(), key.label()));
         }
         SettingsView {
             settings: self.ctx.settings(),
-            hotkey: key.raw_value(p),
-            hotkey_label: key.label(p),
+            hotkey: key.raw_value(),
+            hotkey_label: key.label(),
             hotkey_presets: presets,
             models: views,
             claude_ready: linflow_core::llm::load_claude_key().is_some(),
@@ -304,7 +300,6 @@ impl Service {
             data_dir: self.ctx.data_dir.display().to_string(),
             log_path: logging::path().display().to_string(),
             trusted: linflow_platform::trusted(false),
-            platform: if p == Platform::Mac { "mac".into() } else { "windows".into() },
         }
     }
 
@@ -471,8 +466,8 @@ impl Service {
         self.ctx.notes.save_notes_text(id, text).map_err(|e| e.to_string())
     }
 
-    /// Deletes notes to the system's trash (the Mac's Trash, Windows' Recycle Bin) through the
-    /// `trash` the app passes, so a mistaken delete can be undone from the Finder or Explorer.
+    /// Deletes notes to the system's trash (the Mac's Trash) through the `trash` the
+    /// app passes, so a mistaken delete can be undone from the Finder.
     pub fn delete_notes(&self, ids: &[String], trash: &dyn Fn(&std::path::Path) -> std::io::Result<()>) -> Result<(), String> {
         let recording = self.meetings.recording_id();
         for id in ids {
@@ -557,7 +552,7 @@ impl Service {
                 self.meetings.stop(false).map(|id| format!("note:{id}"))
             }
             ToastAction::RepairAudio => {
-                match linflow_core::repair::write_script(&self.ctx.data_dir, cfg!(windows)) {
+                match linflow_core::repair::write_script(&self.ctx.data_dir) {
                     Ok(path) => Some(format!("open:{}", path.display())),
                     Err(e) => {
                         log::error!("audio repair: {e}");

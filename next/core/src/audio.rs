@@ -1,7 +1,7 @@
 //! 16 kHz mono float samples, which is what both engines take, and the measurements made on
 //! them: level, peak, a dead microphone, a rough signal-to-noise estimate, and where to cut a
-//! long clip. Resampling is a band-limited sinc on both computers; the Windows app's linear
-//! interpolation aliased a 48 kHz microphone into the speech band.
+//! long clip. Resampling is a band-limited sinc: linear interpolation aliases a
+//! 48 kHz microphone into the speech band.
 
 use rubato::{FftFixedIn, Resampler};
 use std::path::Path;

@@ -1,5 +1,5 @@
 //! Has Lean check every proof in `next/proofs/`, and checks that `next/proofs/vectors.json` is
-//! what the proved models answer today. Where Lean is not installed (the Windows runner, a cloud
+//! what the proved models answer today. Where Lean is not installed (a cloud
 //! session) it says so and passes, unless `LINFLOW_REQUIRE_LEAN` is set, as CI's Linux job sets
 //! it. `next/proofs/README.md` lists the promises.
 

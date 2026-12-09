@@ -1,6 +1,5 @@
-//! Settings, as `settings.json` in the data folder on both computers. The keys are the Mac's
-//! UserDefaults keys and the Windows app's settings.json keys, which were already the same, so
-//! cutover reads either app's values. Unknown keys are kept on save: a newer build's setting is
+//! Settings, as `settings.json` in the data folder. The keys are the Swift app's UserDefaults
+//! keys, so cutover read its values. Unknown keys are kept on save: a newer build's setting is
 //! not an older build's to delete.
 
 use crate::fsutil::write_atomic;
@@ -71,8 +70,7 @@ pub struct Settings {
     #[serde(rename = "hudY", skip_serializing_if = "Option::is_none")]
     pub hud_y: Option<f64>,
     /// The Ollama model for running notes and summaries when no Claude key is saved, and where
-    /// Ollama listens. Windows' keys. Use 127.0.0.1, never localhost: Ollama binds IPv4 only
-    /// and Windows tries ::1 first.
+    /// Ollama listens. Use 127.0.0.1, never localhost: Ollama binds IPv4 only.
     #[serde(rename = "notesModel")]
     pub ollama_model: String,
     pub ollama_host: String,
@@ -163,14 +161,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_windows_file_and_keeps_unknown_keys() {
+    fn reads_the_file_and_keeps_unknown_keys() {
         let dir = crate::history::tests::tempdir();
         let path = dir.join("settings.json");
-        std::fs::write(&path, r#"{"hotkey":"LeftCtrl+LeftAlt","audioRetentionDays":"bad","futureThing":{"a":1},"spokenCommands":false,"modelID":"ggml-large-v3-turbo-q5_0","notesModel":"llama3.2:3b"}"#).unwrap();
+        std::fs::write(&path, r#"{"hotkey":"leftControl+leftOption","audioRetentionDays":"bad","futureThing":{"a":1},"spokenCommands":false,"modelID":"ggml-large-v3-turbo-q5_0","notesModel":"llama3.2:3b"}"#).unwrap();
         let s = SettingsFile::load(&path);
-        assert_eq!(s.values.hotkey, "LeftCtrl+LeftAlt");
-        assert_eq!(s.values.model_id, "ggml-large-v3-turbo-q5_0", "the Mac's key");
-        assert_eq!(s.values.ollama_model, "llama3.2:3b", "Windows' key");
+        assert_eq!(s.values.hotkey, "leftControl+leftOption");
+        assert_eq!(s.values.model_id, "ggml-large-v3-turbo-q5_0");
+        assert_eq!(s.values.ollama_model, "llama3.2:3b");
         assert_eq!(s.values.ollama_host, "http://127.0.0.1:11434");
         assert_eq!(s.values.audio_retention_days, 30, "a bad value costs only that setting");
         assert!(!s.values.spoken_commands);

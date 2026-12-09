@@ -5,7 +5,7 @@ use crate::dictionary::Dictionary;
 use crate::engine::EngineSlot;
 use crate::events::{Event, Sink, Toast};
 use linflow_core::history::History;
-use linflow_core::hotkey::{Hotkey, Platform};
+use linflow_core::hotkey::Hotkey;
 use linflow_core::net::{Transport, Ureq};
 use linflow_core::notes::NotesStore;
 use linflow_core::settings::{Settings, SettingsFile};
@@ -26,20 +26,18 @@ pub struct Context {
     pub calendar: Arc<crate::calendar::Calendar>,
 }
 
-/// The talk key when none is set. Beside the installed Lin Flow, which answers to Fn on the Mac
-/// and Left Ctrl + Left Alt on Windows, Lin Flow Next must answer to something else or both
-/// would dictate at once: Right Option on the Mac, Right Alt on Windows (John, 2026-10-23: until
-/// cut-over). From cutover, when this app takes over the "Lin Flow" folder, the defaults are the
-/// installed app's again.
+/// The talk key when none is set. Beside the installed Lin Flow, which answers to Fn, a build on
+/// the "Lin Flow Next" folder must answer to something else or both would dictate at once: Right
+/// Option (John, 2026-10-23). The cut-over build, on the "Lin Flow" folder, answers to Fn.
 pub fn default_hotkey() -> Hotkey {
-    default_hotkey_for(Platform::current(), linflow_core::paths::APP_FOLDER)
+    default_hotkey_for(linflow_core::paths::APP_FOLDER)
 }
 
-fn default_hotkey_for(p: Platform, app_folder: &str) -> Hotkey {
+fn default_hotkey_for(app_folder: &str) -> Hotkey {
     if app_folder == "Lin Flow Next" {
-        return Hotkey::parse("rightOption", p).unwrap_or_else(|| Hotkey::default_for(p));
+        return Hotkey::parse("rightOption").unwrap_or_else(Hotkey::fn_key);
     }
-    Hotkey::default_for(p)
+    Hotkey::fn_key()
 }
 
 impl Context {
@@ -78,7 +76,7 @@ impl Context {
         if raw.is_empty() {
             default_hotkey()
         } else {
-            Hotkey::load(&raw, Platform::current())
+            Hotkey::load(&raw)
         }
     }
 
@@ -103,20 +101,15 @@ mod tests {
 
     #[test]
     fn beside_the_installed_app_the_talk_key_is_right_option() {
-        for p in [Platform::Mac, Platform::Windows] {
-            let key = default_hotkey_for(p, "Lin Flow Next");
-            assert_eq!(key.raw_value(p), "rightOption", "{p:?}");
-            assert_ne!(key, Hotkey::default_for(p), "{p:?}: the installed app's key would dictate twice");
-        }
-        assert_eq!(default_hotkey_for(Platform::Mac, "Lin Flow Next").label(Platform::Mac), "Right Option");
-        assert_eq!(default_hotkey_for(Platform::Windows, "Lin Flow Next").label(Platform::Windows), "Right Alt");
+        let key = default_hotkey_for("Lin Flow Next");
+        assert_eq!(key.raw_value(), "rightOption");
+        assert_ne!(key, Hotkey::fn_key(), "the installed app's key would dictate twice");
+        assert_eq!(key.label(), "Right Option");
     }
 
     #[test]
     fn from_cutover_the_talk_key_is_the_installed_apps() {
-        for p in [Platform::Mac, Platform::Windows] {
-            assert_eq!(default_hotkey_for(p, "Lin Flow"), Hotkey::default_for(p), "{p:?}");
-        }
+        assert_eq!(default_hotkey_for("Lin Flow"), Hotkey::fn_key());
     }
 
     #[test]

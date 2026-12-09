@@ -179,8 +179,8 @@ pub const KEEP_ALIVE: &str = "2m";
 pub const KEEP_ALIVE_LIVE: &str = "10m";
 
 /// Ollama's local HTTP API with a small instruct model. Nothing leaves the machine. Address it as
-/// 127.0.0.1, never localhost: Ollama binds IPv4 only, Windows tries ::1 first, and that dead
-/// connection takes longer to fail than the health check allows.
+/// 127.0.0.1, never localhost: Ollama binds IPv4 only, and a try at ::1 first is
+/// a dead connection that takes longer to fail than the health check allows.
 pub struct Ollama {
     pub host: String,
     pub model: String,

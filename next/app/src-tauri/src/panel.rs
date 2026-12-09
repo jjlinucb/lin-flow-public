@@ -1,7 +1,7 @@
 //! The pill and the toasts float above every app and must never take focus: dictation pastes
 //! into whatever app is in front, and a click on the pill that brought Lin Flow forward would
-//! send the paste to Lin Flow instead. On the Mac that takes a non-activating panel, as the
-//! Swift app's pill was; on Windows, WS_EX_NOACTIVATE.
+//! send the paste to Lin Flow instead. That takes a non-activating panel, as the Swift app's
+//! pill was.
 
 use tauri::WebviewWindow;
 
@@ -85,44 +85,7 @@ mod imp {
     }
 }
 
-#[cfg(windows)]
-mod imp {
-    use tauri::WebviewWindow;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    };
-
-    fn hwnd(window: &WebviewWindow) -> Option<HWND> {
-        window.hwnd().ok().map(|h| HWND(h.0 as _))
-    }
-
-    pub fn make_floating(window: &WebviewWindow) {
-        let Some(h) = hwnd(window) else { return };
-        unsafe {
-            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
-            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize | WS_EX_TOOLWINDOW.0 as isize);
-        }
-    }
-
-    pub fn show(window: &WebviewWindow) {
-        let Some(h) = hwnd(window) else { return };
-        unsafe {
-            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
-            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-    }
-
-    pub fn hide(window: &WebviewWindow) {
-        if let Some(h) = hwnd(window) {
-            unsafe {
-                let _ = ShowWindow(h, SW_HIDE);
-            }
-        }
-    }
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(target_os = "macos"))]
 mod imp {
     use tauri::WebviewWindow;
     pub fn make_floating(_window: &WebviewWindow) {}

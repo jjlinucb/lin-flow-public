@@ -79,11 +79,6 @@ impl Hook {
         if let Some(dir) = &self.cwd {
             c.current_dir(dir);
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
         let mut child = c.spawn()?;
         let out = child.stdout.take();
         // Read its lines, then reap it so it never lingers as a zombie, and log a failure.
