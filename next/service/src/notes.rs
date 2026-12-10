@@ -290,7 +290,8 @@ impl NoteWork {
         let Some(note) = self.ctx.notes.load(id) else { return };
         let segments = self.ctx.notes.transcript(id);
         let summary = self.ctx.notes.summary(id);
-        let sentence = Recap::of(note.duration_seconds, &segments, summary.as_deref()).sentence();
+        let other = note.calendar.as_ref().and_then(|c| c.one_on_one());
+        let sentence = Recap::of(note.duration_seconds, &segments, summary.as_deref()).with_other(other).sentence();
         log::info!("recap: {} {sentence}", note.title);
         self.ctx.emit(Event::Note { event: NoteEvent::Recap { id: id.into(), sentence: sentence.clone() } });
         let mut toast = Toast::new(format!("{} saved", note.title), sentence).seconds(12.0).on_click(ToastAction::OpenNote { id: id.into() });

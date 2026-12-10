@@ -600,7 +600,8 @@ textarea {
   margin-top: 0;
 }
 
-.md ul {
+.md ul,
+.md ol {
   margin: 2px 0;
   padding-left: 18px;
 }

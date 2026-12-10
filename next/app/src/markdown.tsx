@@ -4,7 +4,7 @@
 
 import type { ComponentChildren } from "preact";
 
-export type Block = { kind: "heading" | "bullet" | "paragraph"; text: string } | { kind: "rule" };
+export type Block = { kind: "heading" | "bullet" | "paragraph"; text: string } | { kind: "number"; n: number; text: string } | { kind: "rule" };
 
 export function blocks(text: string): Block[] {
   return text
@@ -14,6 +14,8 @@ export function blocks(text: string): Block[] {
     .map((line): Block => {
       if (line.startsWith("#")) return { kind: "heading", text: line.replace(/^#+/, "").trim() };
       if (/^[*\-•] /.test(line)) return { kind: "bullet", text: line.slice(2) };
+      const numbered = /^(\d{1,3})[.)] (.*)$/.exec(line);
+      if (numbered) return { kind: "number", n: Number(numbered[1]), text: numbered[2] };
       if (line === "---") return { kind: "rule" };
       return { kind: "paragraph", text: line };
     });
@@ -48,22 +50,18 @@ export function inline(text: string): ComponentChildren[] {
 export function Markdown({ text }: { text: string }) {
   const items = blocks(text);
   const out: ComponentChildren[] = [];
-  let bullets: Block[] = [];
+  let list: Block[] = [];
   const flush = () => {
-    if (bullets.length) {
-      out.push(
-        <ul>
-          {bullets.map((b) => (
-            <li>{"text" in b ? inline(b.text) : null}</li>
-          ))}
-        </ul>,
-      );
-      bullets = [];
-    }
+    if (!list.length) return;
+    const first = list[0];
+    const items = list.map((b) => <li>{"text" in b ? inline(b.text) : null}</li>);
+    out.push(first.kind === "number" ? <ol start={first.n}>{items}</ol> : <ul>{items}</ul>);
+    list = [];
   };
   for (const b of items) {
-    if (b.kind === "bullet") {
-      bullets.push(b);
+    if (b.kind === "bullet" || b.kind === "number") {
+      if (list.length && list[0].kind !== b.kind) flush();
+      list.push(b);
       continue;
     }
     flush();

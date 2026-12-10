@@ -150,7 +150,7 @@ pub mod questions {
         " Answer what he asked and stop. Add no suggestion, tip, advice or \"one thing to do better\" unless he asks for advice or feedback; when he asks how he is doing, be honest and specific about what he actually said.",
         " If he asks about you or Lin Flow (what you are, what model, where his data goes, why you cannot tell voices apart), answer that, not the meeting, from the status line: which model you are and where his words go. Remote voices are one track unless a line carries a name from the call window.",
         " When he asks what a person is saying, or who they are, and the transcript does not name them as the speaker, say you cannot tell which voice in Others is theirs, then say what the last few lines are about. Never guess anyone's role or job.",
-        " Be brief and concrete: he reads this while the call goes on.",
+        " Be brief and concrete: he reads this in a narrow side panel while the call goes on. Answer in two or three short sentences, or at most three short bullets, quoting at most two lines, unless he asks for detail, a list or a full summary. No headings and no preamble.",
         crate::names_rule!()
     );
 
@@ -619,6 +619,7 @@ mod tests {
         assert!(questions::SYSTEM.contains("Never say that a person has not spoken"));
         assert!(questions::SYSTEM.contains("Never invent a line"));
         assert!(questions::SYSTEM.contains("unless he asks for advice"));
+        assert!(questions::SYSTEM.contains("two or three short sentences"));
         assert!(crate::meeting::summary::MEETING_INSTRUCTIONS.contains("never by an email address"));
     }
 

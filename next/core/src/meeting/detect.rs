@@ -225,6 +225,8 @@ pub struct Recap {
     pub others_lines: usize,
     pub action_items: usize,
     pub decisions: usize,
+    /// In a one-on-one, the other person's name, said in place of "the others".
+    pub other: Option<String>,
 }
 
 impl Recap {
@@ -239,13 +241,21 @@ impl Recap {
                     .map_or(0, |sec| sec.lines().skip(1).filter(|l| (l.starts_with("* ") || l.starts_with("- ")) && !l[2..].trim().eq_ignore_ascii_case("none")).count())
             })
         };
-        Recap { minutes: (duration / 60.0).round() as u32, you_seconds, others_seconds, you_lines, others_lines, action_items: count("Action items"), decisions: count("Decisions") }
+        Recap { minutes: (duration / 60.0).round() as u32, you_seconds, others_seconds, you_lines, others_lines, action_items: count("Action items"), decisions: count("Decisions"), other: None }
     }
 
-    /// "29 min. You spoke 4 min, the others 19. 3 action items, 1 decision."
+    /// Names the other side, for a one-on-one.
+    pub fn with_other(mut self, name: Option<String>) -> Recap {
+        self.other = name.filter(|n| !n.trim().is_empty());
+        self
+    }
+
+    /// "29 min. You spoke 4 min, the others 19. 3 action items, 1 decision." In a one-on-one the
+    /// other person is named: "You spoke 4 min, Pat 19."
     pub fn sentence(&self) -> String {
         let mins = |s: f64| (s / 60.0).round() as u32;
-        let mut out = format!("{} min. You spoke {} min, the others {}.", self.minutes, mins(self.you_seconds), mins(self.others_seconds));
+        let them = self.other.as_deref().unwrap_or("the others");
+        let mut out = format!("{} min. You spoke {} min, {them} {}.", self.minutes, mins(self.you_seconds), mins(self.others_seconds));
         if self.others_lines == 0 {
             out.push_str(" Nothing was heard from the other side.");
         }
@@ -335,5 +345,7 @@ mod tests {
         assert_eq!((r.minutes, r.action_items, r.decisions, r.others_lines), (29, 2, 0, 2));
         assert_eq!(r.sentence(), "29 min. You spoke 1 min, the others 3. 2 action items, 0 decisions.");
         assert!(Recap::of(60.0, &segs[1..2], None).sentence().contains("Nothing was heard from the other side"));
+        assert_eq!(Recap::of(1762.0, &segs, Some(summary)).with_other(Some("Pat Lee".into())).sentence(), "29 min. You spoke 1 min, Pat Lee 3. 2 action items, 0 decisions.");
+        assert!(Recap::of(1762.0, &segs, None).with_other(Some(" ".into())).sentence().contains("the others"));
     }
 }
