@@ -181,6 +181,13 @@ impl NoteWork {
                 } else {
                     log::info!("notes: {id} transcribed from audio: {} segments in {:.1} s", segments.len(), started.elapsed().as_secs_f64());
                     self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
+                    if self.ctx.settings().voice_id {
+                        self.status(id, Some("Telling the voices apart…".into()));
+                        if let Err(why) = crate::voices::run(&self.ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new()) {
+                            log::warn!("voices: {why}; the lines keep the names the call window gave");
+                        }
+                        self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
+                    }
                 }
             }
             Err(e) => {
@@ -564,6 +571,7 @@ pub fn relabel(ctx: &Context, id: &str, from: &str, to: &str) -> Result<(), Stri
         out.push('\n');
     }
     linflow_core::fsutil::write_atomic(&ctx.notes.transcript_path(id), out.as_bytes()).map_err(|e| e.to_string())?;
+    crate::voices::renamed(ctx, id, from, to);
     let _ = ctx.notes.append_event(id, &format!("speaker {from:?} renamed to {to:?} on {changed} lines"));
     ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
     Ok(())

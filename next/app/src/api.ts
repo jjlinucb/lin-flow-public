@@ -80,6 +80,7 @@ export interface Settings {
   runningNotes: boolean;
   callTracker: boolean;
   chatWithClaude: boolean;
+  voiceId: boolean;
   transcribeAfterMeeting: boolean;
   meetingUsesMicrophone: boolean;
   meetingUsesSystemAudio: boolean;

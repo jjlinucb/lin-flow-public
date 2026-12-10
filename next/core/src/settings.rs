@@ -54,6 +54,9 @@ pub struct Settings {
     /// The call chat asks Claude through John's own Claude Code (`claude -p`), with the local
     /// model as the fallback. Off, every answer comes from the local model.
     pub chat_with_claude: bool,
+    /// Tell the voices in "Others" apart and name them, with the speaker model and voiceprints
+    /// kept on this Mac.
+    pub voice_id: bool,
     pub transcribe_after_meeting: bool,
     pub meeting_uses_microphone: bool,
     pub meeting_uses_system_audio: bool,
@@ -101,6 +104,7 @@ impl Default for Settings {
             running_notes: true,
             call_tracker: true,
             chat_with_claude: true,
+            voice_id: true,
             transcribe_after_meeting: true,
             meeting_uses_microphone: true,
             meeting_uses_system_audio: true,

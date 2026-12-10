@@ -327,7 +327,17 @@ impl NotesStore {
     /// The transcript with "Others" lines named after who the call window showed talking
     /// (`meeting::speakers`), for the model and the window. The plain transcript keeps "Others".
     pub fn transcript_named(&self, id: &str) -> Vec<TranscriptSegment> {
-        crate::meeting::speakers::name_others(&self.transcript(id), &self.glances(id))
+        crate::meeting::voices::name_others(&self.transcript(id), self.voices(id).as_ref(), &self.glances(id))
+    }
+
+    /// The note's voices, once they have been told apart.
+    pub fn voices(&self, id: &str) -> Option<crate::meeting::voices::NoteVoices> {
+        serde_json::from_str(&std::fs::read_to_string(self.folder(id).join(crate::meeting::voices::FILE)).ok()?).ok()
+    }
+
+    pub fn save_voices(&self, id: &str, voices: &crate::meeting::voices::NoteVoices) -> std::io::Result<()> {
+        let text = serde_json::to_string(voices).map_err(std::io::Error::other)?;
+        crate::fsutil::write_atomic(&self.folder(id).join(crate::meeting::voices::FILE), text.as_bytes())
     }
 
     /// The looks at the call window saved while the note recorded.

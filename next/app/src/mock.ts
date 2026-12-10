@@ -44,6 +44,7 @@ const settings: Settings = {
   runningNotes: true,
   callTracker: true,
   chatWithClaude: true,
+  voiceId: true,
   transcribeAfterMeeting: true,
   meetingUsesMicrophone: true,
   meetingUsesSystemAudio: true,

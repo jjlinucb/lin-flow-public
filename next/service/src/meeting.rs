@@ -397,6 +397,13 @@ impl Meetings {
             let stop = notes_stop.clone();
             let _ = std::thread::Builder::new().name("linflow.speakers".into()).spawn(move || glance_loop(ctx, id, stop, now, previous));
         }
+        if settings.voice_id {
+            // Whose voice each "Others" line is, placed again every couple of minutes.
+            let ctx = self.ctx.clone();
+            let id = id.clone();
+            let stop = notes_stop.clone();
+            let _ = std::thread::Builder::new().name("linflow.voices".into()).spawn(move || voices_loop(ctx, id, stop));
+        }
         *guard = Some(Active {
             note_id: id.clone(),
             app: app.map(|a| a.to_lowercase()),
@@ -819,6 +826,27 @@ fn glance_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>, started: In
         std::thread::sleep(Duration::from_secs_f64(linflow_core::meeting::speakers::EVERY_SECONDS));
     }
     log::info!("speakers: {saved} looks at the call window saved");
+}
+
+fn voices_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
+    let mut cache = crate::voices::Cache::new();
+    let mut last = Instant::now();
+    while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_secs(5));
+        if last.elapsed() < crate::voices::LIVE_EVERY || stop.load(Ordering::Relaxed) {
+            continue;
+        }
+        last = Instant::now();
+        match crate::voices::run(&ctx, &id, false, crate::voices::LIVE_BUDGET, &mut cache) {
+            Ok(_) => ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.clone() } }),
+            Err(why) => {
+                log::info!("voices: not this time: {why}");
+                if why.contains("off") || why.contains("speaker model") {
+                    return;
+                }
+            }
+        }
+    }
 }
 
 /// Running notes: every few seconds, whether enough new transcript has come in for a pass, and
