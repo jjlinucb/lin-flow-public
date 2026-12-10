@@ -621,3 +621,66 @@ pub fn voices_test(args: &[String]) {
         println!("library with {} prints written to {path}", lib.len());
     }
 }
+
+/// `voices-run <note id>...`: voice ID on saved notes, in the order given, as the app runs it
+/// after a call: writes each note's voices.json and teaches the voiceprints in the data folder.
+/// Notes with glances should go first, so later ones can be named by voiceprint.
+pub fn voices_run(args: &[String]) {
+    use linflow_core::meeting::voices;
+    use linflow_core::voice::{self as vm, SpeakerModel};
+    let ids = &args[1..];
+    if ids.is_empty() {
+        eprintln!("usage: linflow voices-run <note id>...");
+        std::process::exit(2);
+    }
+    let model_path = paths::models_dir().join(vm::MODEL_FILE);
+    if !vm::file_matches(&model_path) {
+        eprintln!("no checked speaker model at {}", model_path.display());
+        std::process::exit(1);
+    }
+    let model = SpeakerModel::load(&model_path).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
+    let store = NotesStore::new(&paths::data_dir());
+    let library_path = paths::data_dir().join(voices::LIBRARY_FILE);
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    for id in ids {
+        let Some(note) = store.load(id) else {
+            eprintln!("{id}: no such note");
+            continue;
+        };
+        let t0 = Instant::now();
+        let segments = store.transcript(id);
+        let Ok(audio) = wav::read_pcm16(&store.folder(id).join("audio-system.wav")) else {
+            eprintln!("{id}: no call audio");
+            continue;
+        };
+        let glances = store.glances(id);
+        let invited: Vec<String> = note.calendar.as_ref().map(|c| c.attendees.iter().map(|a| a.label()).collect()).unwrap_or_default();
+        let me = glances.iter().find_map(|g| g.me.clone());
+        let people = voices::people_on_call(&glances, &invited, me.as_deref());
+        let prints: Vec<voices::Print> = std::fs::read_to_string(&library_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let lines = voices::lines_of(&segments, &audio, &model, &|| true);
+        let placed = voices::place(&lines, &glances, &people, &prints, vm::MODEL_NAME);
+        if let Err(e) = store.save_voices(id, &placed) {
+            eprintln!("{id}: {e}");
+            continue;
+        }
+        let learned = voices::learn(&prints, &placed, &today);
+        let _ = linflow_core::fsutil::write_atomic(&library_path, serde_json::to_string(&learned).unwrap_or_default().as_bytes());
+        let named: Vec<String> = placed.voices.iter().filter_map(|v| v.name.as_ref().map(|n| format!("{n} ({})", v.how.as_deref().unwrap_or("")))).collect();
+        let lines_named = placed.lines.iter().filter(|l| placed.voices[l.2].name.is_some()).count();
+        println!(
+            "{} {}: {} voices, {lines_named}/{} lines named, {} unnamed labels, {:.1}s; {}; library {}",
+            &id[..8],
+            note.title,
+            placed.voices.len(),
+            placed.lines.len(),
+            placed.unnamed_labels().len(),
+            t0.elapsed().as_secs_f64(),
+            named.join(", "),
+            learned.len()
+        );
+    }
+}

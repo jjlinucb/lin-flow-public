@@ -34,6 +34,7 @@ fn usage() -> ! {
   linflow running-notes-test <transcript.jsonl> [--model claude|ollama]   replay a meeting's notes
   linflow tracker-test <transcript.jsonl> [--model qwen2.5:7b]   replay a meeting's call tracker
   linflow voices-test <note folder> <model> [lib.json] [out.json]   group a note's Others lines by voice and name them; writes nothing unless out.json
+  linflow voices-run <note id>...              voice ID on saved notes as the app runs it after a call; writes voices.json and the voiceprints
   linflow calendar-test [app]  read today's calendar with gws and say which meeting a call in app (Zoom) is now
   These open the microphone, read another app's field or paste, so only when asked:
   linflow mic-test            one second from the default input
@@ -95,6 +96,7 @@ fn main() {
         "tracker-test" => diag::tracker_test(&args),
         "calendar-test" => diag::calendar_test(&args),
         "voices-test" => diag::voices_test(&args),
+        "voices-run" => diag::voices_run(&args),
         "mic-test" => diag::mic_test(),
         "focus-test" => diag::focus_test(&args),
         "paste" => diag::paste(&args),
