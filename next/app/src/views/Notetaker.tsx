@@ -7,11 +7,12 @@ import { call, clock, noteDate, type MeetingNote, type NoteDetail, type Segment,
 import { More, NavNotes, Plus, Trash } from "../icons";
 import { Markdown } from "../markdown";
 
-type Tab = "summary" | "running" | "tracker";
+type Tab = "summary" | "running" | "tracker" | "chat";
 const TABS: [Tab, string][] = [
   ["summary", "Summary"],
   ["running", "Running notes"],
   ["tracker", "Tracker"],
+  ["chat", "Chat"],
 ];
 
 const QUICK: [string, string][] = [
@@ -119,8 +120,10 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
   // While the transcript or running notes grow, or an answer arrives, each box follows the
   // newest line, unless John has scrolled up to read.
   const transcriptBox = useStickToEnd(d?.segments.length, true);
-  const notesBox = useStickToEnd(d?.runningNotes.length, !!d && (tab === "running" || d.summary.trim() === ""));
-  const answersBox = useStickToEnd(d?.questions.length, true);
+  const notesBox = useStickToEnd(
+    tab === "chat" ? (d?.questions.length ?? 0) + (d?.asking ? 1 : 0) : d?.runningNotes.length,
+    !!d && (tab === "running" || tab === "chat" || d.summary.trim() === ""),
+  );
   const saveTimer = useRef<number | undefined>(undefined);
   const fail = (e: unknown) => onError(String(e));
   const recording = recordingId === id;
@@ -164,7 +167,9 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
 
   const status = live.status[id] ?? d.busy ?? null;
   // The tabs with something in them; the chosen one, or the first that has anything.
-  const tabs = TABS.filter(([t]) => (t === "summary" ? d.summary.trim() !== "" : t === "running" ? d.runningNotes.trim() !== "" : d.tracker.items.length > 0));
+  const tabs = TABS.filter(([t]) =>
+    t === "summary" ? d.summary.trim() !== "" : t === "running" ? d.runningNotes.trim() !== "" : t === "chat" ? d.questions.length > 0 || d.asking : d.tracker.items.length > 0,
+  );
   const shown: Tab | null = tabs.some(([t]) => t === tab) ? tab : (tabs[0]?.[0] ?? null);
   const otherRecording = recordingId !== null && !recording;
 
@@ -181,6 +186,7 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
     if (!q.trim()) return;
     call("ask", { id, question: q });
     setQuestion("");
+    setTab("chat");
     setD({ ...d, asking: true });
   };
   const toggle = async () => {
@@ -362,6 +368,17 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
               <TrackerList id={id} tracker={d.tracker} onChange={(tracker) => setD({ ...d, tracker })} onError={fail} />
             ) : shown === "summary" ? (
               <Markdown text={d.summary} />
+            ) : shown === "chat" ? (
+              <div>
+                {d.questions.map((t) => (
+                  <div class="note-chat-turn">
+                    <b>{t.question}</b>
+                    <Markdown text={t.answer} />
+                    {t.by ? <div class="chat-by">{t.by}</div> : null}
+                  </div>
+                ))}
+                {d.asking ? <span class="small muted">Thinking…</span> : null}
+              </div>
             ) : (
               <span class="muted">
                 {recording
@@ -373,7 +390,7 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
             )}
           </div>
           <div class="row">
-            <h3 title="Answered on this computer by the local model, from the newest part of the transcript.">Ask</h3>
+            <h3 title="Claude answers through your Claude Code when it can, else the local model. Questions and answers stay with the note under Chat, including the ones from the call panel.">Ask</h3>
             {d.asking ? <span class="small muted">Thinking…</span> : null}
           </div>
           <div class="row small" style={{ flexWrap: "wrap" }}>
@@ -383,16 +400,6 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
               </button>
             ))}
           </div>
-          {d.questions.length > 0 ? (
-            <div class="box" style={{ maxHeight: 180 }} {...answersBox}>
-              {d.questions.map((t) => (
-                <div style={{ marginBottom: 10 }}>
-                  <b>{t.question}</b>
-                  <Markdown text={t.answer} />
-                </div>
-              ))}
-            </div>
-          ) : null}
           <input placeholder="Ask about this meeting…" value={question} disabled={d.asking} onInput={(e) => setQuestion(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && ask(question)} />
         </div>
       </div>
