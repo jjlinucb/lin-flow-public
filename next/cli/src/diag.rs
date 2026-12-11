@@ -361,7 +361,17 @@ pub fn notes_transcribe(args: &[String]) {
     let mut rec = recognizer(&f);
     let model = rec.engine.model_id();
     let t0 = Instant::now();
-    let result = regions::transcribe_note(&store, &id, &mut rec, &meeting_cleaner(), &mut |p| eprint!("\r{p}        "));
+    // --turns cuts the other side's lines where the voice changes, as the app does with voice ID.
+    let voice_model = f.switches.contains("turns").then(|| {
+        let path = paths::models_dir().join(linflow_core::voice::MODEL_FILE);
+        linflow_core::voice::SpeakerModel::load(&path).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        })
+    });
+    let differ = voice_model.as_ref().map(linflow_core::meeting::voices::differ);
+    let differ = differ.as_ref().map(|d| d as regions::Differ);
+    let result = regions::transcribe_note(&store, &id, &mut rec, &meeting_cleaner(), differ, &mut |p| eprint!("\r{p}        "));
     eprintln!();
     let segments = match result {
         Ok(s) => s,

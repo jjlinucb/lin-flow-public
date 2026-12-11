@@ -166,7 +166,11 @@ impl NoteWork {
         let me = self.clone();
         let note_id = id.to_string();
         let mut progress = move |p: &str| me.status(&note_id, Some(format!("From the recording: {p}")));
-        match linflow_core::meeting::regions::transcribe_note(&self.ctx.notes, id, &mut rec, &cleaner, &mut progress) {
+        // With voice ID on, a line two people share is cut where the voice changes.
+        let voice_model = if settings.voice_id { crate::voices::speaker_model().map_err(|why| log::warn!("voices: {why}; lines are not cut where the voice changes")).ok() } else { None };
+        let differ = voice_model.as_deref().map(linflow_core::meeting::voices::differ);
+        let differ = differ.as_ref().map(|d| d as linflow_core::meeting::regions::Differ);
+        match linflow_core::meeting::regions::transcribe_note(&self.ctx.notes, id, &mut rec, &cleaner, differ, &mut progress) {
             // Resumed while the pass ran: the live lines since are newer than this, and the pass
             // after the next stop covers all of it.
             Ok(_) if self.ctx.notes.load(id).is_some_and(|n| n.ended_at.is_none()) => {
@@ -376,8 +380,13 @@ impl NoteWork {
                     self.ctx.emit(Event::Note { event: NoteEvent::Answering { id: id.to_string(), text: lead_in(text) } });
                 }
             };
-            let folder = std::env::temp_dir().join("linflow-call-chat");
-            match crate::claude_code::ask(&bin, &folder, llm::questions::SYSTEM, &prompt, crate::claude_code::FIRST_WORDS, crate::claude_code::WHOLE_ANSWER, &mut partial) {
+            // John's notes folder, when he set one: Claude runs there and may read it.
+            let notes_folder = notes_folder(&self.ctx.settings().chat_folder);
+            let (folder, system, whole) = match &notes_folder {
+                Some(dir) => (dir.clone(), format!("{}{}", llm::questions::SYSTEM, llm::questions::FOLDER_RULE), crate::claude_code::WHOLE_ANSWER_READING),
+                None => (std::env::temp_dir().join("linflow-call-chat"), llm::questions::SYSTEM.to_string(), crate::claude_code::WHOLE_ANSWER),
+            };
+            match crate::claude_code::ask(&bin, &folder, notes_folder.is_some(), &system, &prompt, crate::claude_code::FIRST_WORDS, whole, &mut partial) {
                 Ok(answer) => {
                     log::info!("ask: answered by Claude Code in {:.1} s", started.elapsed().as_secs_f64());
                     finish(lead_in(&llm::questions::ground(&answer, q, &segments)), CLAUDE_LABEL.into(), &mut turns);
@@ -588,6 +597,20 @@ pub fn speakers(segments: &[TranscriptSegment]) -> Vec<String> {
     out
 }
 
+/// The call chat's notes folder from the setting: `~` expanded, and only a folder that exists.
+pub fn notes_folder(setting: &str) -> Option<std::path::PathBuf> {
+    let setting = setting.trim();
+    if setting.is_empty() {
+        return None;
+    }
+    let path = match setting.strip_prefix("~/") {
+        Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME")?).join(rest),
+        None if setting == "~" => std::path::PathBuf::from(std::env::var_os("HOME")?),
+        None => std::path::PathBuf::from(setting),
+    };
+    (path.is_absolute() && path.is_dir()).then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,6 +621,23 @@ mod tests {
         fn send(&self, _: &linflow_core::net::HttpRequest) -> Result<linflow_core::net::HttpResponse, linflow_core::net::NetError> {
             Ok(linflow_core::net::HttpResponse { status: 200, body: format!(r#"{{"models":[{}]}}"#, self.0).into_bytes() })
         }
+    }
+
+    #[test]
+    fn the_notes_folder_is_a_real_folder_or_nothing() {
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+        assert_eq!(notes_folder(""), None);
+        assert_eq!(notes_folder("  "), None);
+        assert_eq!(notes_folder("~"), Some(home.clone()));
+        let dir = std::env::temp_dir().join(format!("linflow-notesfolder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(notes_folder(dir.to_str().unwrap()), Some(dir.clone()));
+        assert_eq!(notes_folder(dir.join("missing").to_str().unwrap()), None);
+        assert_eq!(notes_folder("relative/folder"), None);
+        let file = dir.join("a.md");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(notes_folder(file.to_str().unwrap()), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

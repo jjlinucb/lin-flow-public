@@ -45,6 +45,7 @@ const settings: Settings = {
   callTracker: true,
   chatWithClaude: true,
   voiceId: true,
+  chatFolder: "",
   transcribeAfterMeeting: true,
   meetingUsesMicrophone: true,
   meetingUsesSystemAudio: true,

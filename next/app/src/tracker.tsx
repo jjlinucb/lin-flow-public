@@ -10,7 +10,7 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call, onEvent, setWindowSize, startDragging, windowSize, type NoteDetail, type QuestionTurn, type StatusView } from "./api";
 import { Close } from "./icons";
-import { QUICK, shortQuestion } from "./chat";
+import { BRIEF, QUICK, shortQuestion } from "./chat";
 import { Markdown } from "./markdown";
 import { dragSize, savedSize } from "./resize";
 import "./styles.css";
@@ -205,7 +205,8 @@ function Panel() {
       </div>
       <div class="chat-quick">
         {QUICK.map(([label, q]) => (
-          <button key={label} disabled={!id || asking || !heard} onClick={() => send(q)} title={q}>
+          // A brief needs only the invite and John's notes, so it works before anyone speaks.
+          <button key={label} disabled={!id || asking || (!heard && q !== BRIEF[1])} onClick={() => send(q)} title={q}>
             {label}
           </button>
         ))}

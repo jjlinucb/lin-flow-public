@@ -28,7 +28,7 @@ fn library_path() -> PathBuf {
 static LOADED: OnceLock<Mutex<Option<Arc<SpeakerModel>>>> = OnceLock::new();
 
 /// The speaker model, fetched the first time and checked against its checksum.
-fn speaker_model() -> Result<Arc<SpeakerModel>, String> {
+pub fn speaker_model() -> Result<Arc<SpeakerModel>, String> {
     let slot = LOADED.get_or_init(|| Mutex::new(None));
     let mut slot = slot.lock().unwrap();
     if let Some(m) = slot.as_ref() {

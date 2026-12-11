@@ -154,6 +154,15 @@ pub mod questions {
         crate::names_rule!()
     );
 
+    /// Added to `SYSTEM` when Claude may read John's notes folder (`chat_folder`). It is the
+    /// working folder, so relative paths and searches start there.
+    pub const FOLDER_RULE: &str = concat!(
+        " You can also read John's own notes in your working folder with Read, Glob and Grep: prep for his meetings, past meeting notes and logs, who's who on his team, project docs. A CLAUDE.md or README there says how it is laid out.",
+        " Use them when he asks for a brief, or about background the call has not covered: who someone is, what a project or ticket is, what was decided before, what he meant to say or ask. Search for the meeting title, its topic and the people invited, and read the prep or log that matches, newest first.",
+        " Read only what the question needs, a few files at most, so the answer comes quickly. Say when something comes from his notes rather than the call, and never put text from his notes in quotation marks: quote only the transcript.",
+        " A brief is the one answer that may run longer: up to about ten short bullets."
+    );
+
     /// What the model is told about itself and the call: its model, and during a call how far the
     /// transcript trails the recording, so "she's talking right now" is answered as of the newest
     /// line and says how old that is.

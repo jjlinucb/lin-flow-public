@@ -1,6 +1,8 @@
 //! The call chat's questions answered by Claude through John's own signed-in Claude Code
-//! (`claude -p`), the way his Claude chats are: no API key of Lin Flow's. It runs with no tools,
-//! no MCP servers and no hooks, from an empty folder, so it can only read the prompt and answer.
+//! (`claude -p`), the way his Claude chats are: no API key of Lin Flow's. It runs with no MCP
+//! servers and no hooks. By default it has no tools, from an empty folder, so it can only read the
+//! prompt and answer. With a notes folder set (`chat_folder`), it runs there and may read, list
+//! and search files, and nothing else: it cannot write, run commands or reach the web.
 //! The answer streams in as it is written. When `claude` is missing, signed out or slow, the
 //! local model answers instead (`notes::ask`), and the answer says which one wrote it.
 
@@ -18,6 +20,10 @@ pub const MODEL: &str = "claude-opus-5-5";
 pub const FIRST_WORDS: Duration = Duration::from_secs(25);
 /// The longest one answer may take.
 pub const WHOLE_ANSWER: Duration = Duration::from_secs(120);
+/// The longest one answer may take when Claude reads the notes folder first.
+pub const WHOLE_ANSWER_READING: Duration = Duration::from_secs(180);
+/// The tools Claude gets with a notes folder: read-only.
+pub const READ_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
 
 /// Where Claude Code's own installers put `claude`, then the app's PATH. The copy inside the
 /// Claude desktop app is left out: it signs in through the app, so on its own it is signed out.
@@ -30,11 +36,12 @@ pub fn find() -> Option<PathBuf> {
     places.into_iter().find(|p| p.is_file())
 }
 
-/// The arguments for one question: print mode, streamed JSON with partial text, Opus, no tools,
-/// no MCP servers, only project settings (none in the empty folder, so no hooks of John's run),
-/// and nothing saved as a session.
-pub fn args(system: &str) -> Vec<String> {
-    [
+/// The arguments for one question: print mode, streamed JSON with partial text, Opus, no tools
+/// (or only `READ_TOOLS` when `reads`), no MCP servers, only project settings (none in the empty
+/// folder, so no hooks of John's run), and nothing saved as a session.
+pub fn args(system: &str, reads: bool) -> Vec<String> {
+    let tools = if reads { READ_TOOLS.join(",") } else { String::new() };
+    let mut a: Vec<String> = [
         "-p",
         "--model",
         MODEL,
@@ -43,7 +50,7 @@ pub fn args(system: &str) -> Vec<String> {
         "--verbose",
         "--include-partial-messages",
         "--tools",
-        "",
+        &tools,
         "--strict-mcp-config",
         "--setting-sources",
         "project",
@@ -53,7 +60,13 @@ pub fn args(system: &str) -> Vec<String> {
     ]
     .iter()
     .map(|s| s.to_string())
-    .collect()
+    .collect();
+    if reads {
+        // Allowed up front: print mode has nobody to ask.
+        a.push("--allowedTools".into());
+        a.extend(READ_TOOLS.iter().map(|t| t.to_string()));
+    }
+    a
 }
 
 /// One line of `--output-format stream-json`, as far as the chat cares.
@@ -61,6 +74,10 @@ pub fn args(system: &str) -> Vec<String> {
 pub enum Chunk {
     /// More words of the answer.
     Text(String),
+    /// A new message starts, after a tool ran: the words before it were Claude thinking aloud.
+    Restart,
+    /// Claude is working (reading a file, say) but has written nothing new.
+    Working,
     /// The end: the whole answer, or why there is none ("Not logged in · Please run /login").
     Done(Result<String, String>),
 }
@@ -69,12 +86,16 @@ pub fn parse_line(line: &str) -> Option<Chunk> {
     let v: Value = serde_json::from_str(line).ok()?;
     match v.get("type")?.as_str()? {
         "stream_event" => {
-            let delta = v.get("event")?.get("delta")?;
-            if delta.get("type")?.as_str()? != "text_delta" {
-                return None;
+            let event = v.get("event")?;
+            if event.get("type").and_then(Value::as_str) == Some("message_start") {
+                return Some(Chunk::Restart);
             }
-            Some(Chunk::Text(delta.get("text")?.as_str()?.to_string()))
+            match event.get("delta") {
+                Some(d) if d.get("type").and_then(Value::as_str) == Some("text_delta") => Some(Chunk::Text(d.get("text")?.as_str()?.to_string())),
+                _ => Some(Chunk::Working),
+            }
         }
+        "assistant" | "user" => Some(Chunk::Working),
         "result" => {
             let text = v.get("result").and_then(Value::as_str).unwrap_or("").to_string();
             let failed = v.get("is_error").and_then(Value::as_bool).unwrap_or(false) || v.get("subtype").and_then(Value::as_str).is_some_and(|s| s != "success");
@@ -85,12 +106,14 @@ pub fn parse_line(line: &str) -> Option<Chunk> {
 }
 
 /// Asks Claude Code one question with `system` and `prompt`, calling `partial` with the answer so
-/// far as it grows. `folder` is an empty folder to run in. Gives up, killing `claude`, when the
-/// first words take longer than `first` or the whole answer longer than `whole`.
-pub fn ask(bin: &Path, folder: &Path, system: &str, prompt: &str, first: Duration, whole: Duration, partial: &mut dyn FnMut(&str)) -> Result<String, String> {
+/// far as it grows. `folder` is the folder to run in: an empty one, or John's notes when `reads`.
+/// Gives up, killing `claude`, when it shows no sign of work within `first` or the whole answer
+/// takes longer than `whole`.
+#[allow(clippy::too_many_arguments)]
+pub fn ask(bin: &Path, folder: &Path, reads: bool, system: &str, prompt: &str, first: Duration, whole: Duration, partial: &mut dyn FnMut(&str)) -> Result<String, String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let mut child = Command::new(bin)
-        .args(args(system))
+        .args(args(system, reads))
         .current_dir(folder)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -130,6 +153,11 @@ pub fn ask(bin: &Path, folder: &Path, system: &str, prompt: &str, first: Duratio
                 text += &t;
                 partial(&text);
             }
+            Some(Chunk::Restart) => {
+                heard.store(true, Ordering::Relaxed);
+                text.clear();
+            }
+            Some(Chunk::Working) => heard.store(true, Ordering::Relaxed),
             Some(Chunk::Done(r)) => end = Some(r),
             None => {}
         }
@@ -161,7 +189,8 @@ mod tests {
         let delta = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"They're on"}}}"#;
         assert_eq!(parse_line(delta), Some(Chunk::Text("They're on".into())));
         let other = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{"}}}"#;
-        assert_eq!(parse_line(other), None);
+        assert_eq!(parse_line(other), Some(Chunk::Working));
+        assert_eq!(parse_line(r#"{"type":"stream_event","event":{"type":"message_start","message":{}}}"#), Some(Chunk::Restart));
         assert_eq!(parse_line(r#"{"type":"system","subtype":"init"}"#), None);
         let ok = r#"{"type":"result","subtype":"success","is_error":false,"result":"They're on the permit."}"#;
         assert_eq!(parse_line(ok), Some(Chunk::Done(Ok("They're on the permit.".into()))));
@@ -172,13 +201,24 @@ mod tests {
 
     #[test]
     fn the_run_has_no_tools_and_no_sessions_and_asks_for_opus() {
-        let a = args("SYSTEM");
+        let a = args("SYSTEM", false);
         let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
         assert_eq!(after("--model"), Some(MODEL));
         assert_eq!(after("--tools"), Some(""));
         assert_eq!(after("--setting-sources"), Some("project"));
         assert_eq!(after("--system-prompt"), Some("SYSTEM"));
         assert!(a.contains(&"--strict-mcp-config".to_string()) && a.contains(&"--no-session-persistence".to_string()) && a.contains(&"-p".to_string()));
+        assert!(!a.contains(&"--allowedTools".to_string()));
+    }
+
+    #[test]
+    fn with_a_notes_folder_it_may_only_read() {
+        let a = args("SYSTEM", true);
+        let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
+        assert_eq!(after("--tools"), Some("Read,Glob,Grep"));
+        let allowed: Vec<&str> = a[a.iter().position(|x| x == "--allowedTools").unwrap() + 1..].iter().map(String::as_str).collect();
+        assert_eq!(allowed, ["Read", "Glob", "Grep"]);
+        assert!(!a.iter().any(|x| ["Bash", "Write", "Edit", "WebFetch", "WebSearch"].contains(&x.as_str())));
     }
 
     /// A stand-in `claude` that prints a canned stream, to drive `ask` end to end.
@@ -202,16 +242,30 @@ echo '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"lo."}
 echo '{"type":"result","subtype":"success","is_error":false,"result":"Hello."}'"#,
         );
         let mut seen = vec![];
-        let r = ask(&good, &work, "s", "p", Duration::from_secs(5), Duration::from_secs(10), &mut |t| seen.push(t.to_string()));
+        let r = ask(&good, &work, false, "s", "p", Duration::from_secs(5), Duration::from_secs(10), &mut |t| seen.push(t.to_string()));
         assert_eq!(r, Ok("Hello.".into()));
         assert_eq!(seen, ["Hel", "Hello."]);
 
+        // Words before a tool call are thinking aloud: the answer starts over after it.
+        let reader = fake(
+            &dir.join("reader"),
+            r#"echo '{"type":"stream_event","event":{"type":"message_start","message":{}}}'
+echo '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"Let me look."}}}'
+echo '{"type":"stream_event","event":{"delta":{"type":"input_json_delta","partial_json":"{"}}}'
+echo '{"type":"stream_event","event":{"type":"message_start","message":{}}}'
+echo '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"It is prep."}}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"It is prep."}'"#,
+        );
+        let mut seen = vec![];
+        assert_eq!(ask(&reader, &work, true, "s", "p", Duration::from_secs(5), Duration::from_secs(10), &mut |t| seen.push(t.to_string())), Ok("It is prep.".into()));
+        assert_eq!(seen, ["Let me look.", "It is prep."]);
+
         let out = fake(&dir.join("out"), r#"echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'"#);
-        assert!(ask(&out, &work, "s", "p", Duration::from_secs(5), Duration::from_secs(10), &mut |_| {}).unwrap_err().contains("Not logged in"));
+        assert!(ask(&out, &work, false, "s", "p", Duration::from_secs(5), Duration::from_secs(10), &mut |_| {}).unwrap_err().contains("Not logged in"));
 
         let slow = fake(&dir.join("slow"), "exec sleep 5");
         let t = Instant::now();
-        assert!(ask(&slow, &work, "s", "p", Duration::from_millis(500), Duration::from_secs(10), &mut |_| {}).unwrap_err().contains("slow"));
+        assert!(ask(&slow, &work, false, "s", "p", Duration::from_millis(500), Duration::from_secs(10), &mut |_| {}).unwrap_err().contains("slow"));
         assert!(t.elapsed() < Duration::from_secs(3), "the watchdog cut it off");
         let _ = std::fs::remove_dir_all(&dir);
     }

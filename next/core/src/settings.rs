@@ -57,6 +57,9 @@ pub struct Settings {
     /// Tell the voices in "Others" apart and name them, with the speaker model and voiceprints
     /// kept on this Mac.
     pub voice_id: bool,
+    /// A folder of John's own notes Claude may read when it answers the call chat: meeting prep,
+    /// past notes, team docs. Empty, Claude reads only what the chat sends it.
+    pub chat_folder: String,
     pub transcribe_after_meeting: bool,
     pub meeting_uses_microphone: bool,
     pub meeting_uses_system_audio: bool,
@@ -105,6 +108,7 @@ impl Default for Settings {
             call_tracker: true,
             chat_with_claude: true,
             voice_id: true,
+            chat_folder: String::new(),
             transcribe_after_meeting: true,
             meeting_uses_microphone: true,
             meeting_uses_system_audio: true,

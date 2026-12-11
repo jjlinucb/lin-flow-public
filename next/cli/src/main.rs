@@ -28,7 +28,7 @@ fn usage() -> ! {
   linflow version             this build and its commit
   linflow learn-test <wrote> <now>              what that fix would teach the dictionary; saves nothing
   linflow notes-repair [file.wav]               fix a WAV cut short, or close unfinished meetings
-  linflow notes-transcribe <note id> [--save] [--model <id>]   the whole-file pass over a meeting
+  linflow notes-transcribe <note id> [--save] [--turns] [--model <id>]   the whole-file pass over a meeting
   linflow notes-export <note id|folder> [<out.mp3|out.wav>]   both sides of a note in one file, as Save Audio does
   linflow notes-test <audio> [--model <id>]     a file through the live transcriber, line by line
   linflow running-notes-test <transcript.jsonl> [--model claude|ollama]   replay a meeting's notes
@@ -117,7 +117,7 @@ struct Flags {
     switches: std::collections::HashSet<String>,
 }
 
-const SWITCHES: [&str; 6] = ["raw", "no-vad", "fallback", "recap", "save", "quick"];
+const SWITCHES: [&str; 7] = ["turns", "raw", "no-vad", "fallback", "recap", "save", "quick"];
 
 fn flags(args: &[String]) -> Flags {
     let mut f = Flags { positional: vec![], values: Default::default(), switches: Default::default() };

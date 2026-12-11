@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, clock, noteDate, type MeetingNote, type NoteDetail, type Segment, type Settings, type Tracker, type TrackerItem } from "../api";
 import { More, NavNotes, Plus, Trash } from "../icons";
+import { BRIEF, shortQuestion } from "../chat";
 import { Markdown } from "../markdown";
 
 type Tab = "summary" | "running" | "tracker" | "chat";
@@ -16,6 +17,7 @@ const TABS: [Tab, string][] = [
 ];
 
 const QUICK: [string, string][] = [
+  BRIEF,
   ["Summarize so far", "Summarize the meeting so far: the main points, anything decided, and who owes what."],
   ["Last 5 minutes", "What did we talk about in the last 5 minutes?"],
   ["What should I ask?", "What are the best questions I could ask right now, given where the conversation is?"],
@@ -372,7 +374,7 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
               <div>
                 {d.questions.map((t) => (
                   <div class="note-chat-turn">
-                    <b>{t.question}</b>
+                    <b>{shortQuestion(t.question)}</b>
                     <Markdown text={t.answer} />
                     {t.by ? <div class="chat-by">{t.by}</div> : null}
                   </div>

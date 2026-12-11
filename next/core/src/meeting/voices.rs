@@ -27,6 +27,19 @@ pub const LIBRARY_FILE: &str = "voices-library.json";
 
 /// Two lines whose voices are at least this alike are put in one voice.
 pub const SAME_VOICE: f32 = 0.5;
+/// Two stretches either side of a pause in one line are two people below this likeness. Lower
+/// than `SAME_VOICE`: a short stretch is a noisier sample of a voice, and a wrong cut costs the
+/// speech model its context.
+pub const TURN_VOICE: f32 = 0.35;
+
+/// The whole-file pass's test for a line changing hands (`regions::turns`): both sides long enough
+/// to hear, and their voices less alike than `TURN_VOICE`.
+pub fn differ(model: &crate::voice::SpeakerModel) -> impl Fn(&[f32], &[f32]) -> bool + Sync + '_ {
+    move |a, b| match (model.embed(a), model.embed(b)) {
+        (Some(x), Some(y)) => crate::voice::cosine(&x, &y) < TURN_VOICE,
+        _ => false,
+    }
+}
 /// A voice and a voiceprint at least this alike are the same person, when no other voiceprint of
 /// someone on the call comes within `PRINT_MARGIN`.
 pub const PRINT_MATCH: f32 = 0.55;

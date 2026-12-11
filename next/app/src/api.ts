@@ -81,6 +81,7 @@ export interface Settings {
   callTracker: boolean;
   chatWithClaude: boolean;
   voiceId: boolean;
+  chatFolder: string;
   transcribeAfterMeeting: boolean;
   meetingUsesMicrophone: boolean;
   meetingUsesSystemAudio: boolean;

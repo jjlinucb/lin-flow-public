@@ -124,6 +124,13 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
           <Toggle label="Write running notes during a meeting" help="Every minute or so, a few bullets on what was just said." value={s.runningNotes} onChange={(v) => set("runningNotes", v)} />
           <Toggle label="Show the call chat during a meeting" help="A chat at the edge of the screen: ask about the call or for feedback, answered from what has been said so far. Share one window, not the whole screen, to keep it off the call. Reopen it from the menu bar." value={s.callTracker} onChange={(v) => set("callTracker", v)} />
           <Toggle label="Answer the call chat with Claude" help="Questions you type in the call chat go to Claude Opus through your own signed-in Claude Code, with the newest part of the transcript, so they reach Anthropic like your Claude chats. Running notes, the tracker and summaries stay on this Mac. Off, or when Claude Code is missing or slow, the local model answers." value={s.chatWithClaude} onChange={(v) => set("chatWithClaude", v)} />
+          <div class="field">
+            <span class="label">
+              Folder Claude can read
+              <span class="help">Your own notes for Claude to look through when it answers the call chat: meeting prep, past meeting notes, who's who. It can read files in this folder and nothing else, and only when you ask something. Leave empty to send only the call.</span>
+            </span>
+            <input value={s.chatFolder} placeholder="~/Notes" style={{ width: 160 }} disabled={!s.chatWithClaude} onChange={(e) => set("chatFolder", e.currentTarget.value.trim())} />
+          </div>
           <Toggle label="Tell the voices on a call apart" help="After each call, and every couple of minutes during it, the other side's lines are grouped by voice and named from who the call window shows unmuted. A voice named once is kept as a voiceprint and recognized in later calls. Rename a speaker in a note to correct or teach it. The speaker model (27 MB, WeSpeaker, CC BY 4.0) is fetched once, and the voiceprints stay on this Mac." value={s.voiceId} onChange={(v) => set("voiceId", v)} />
           <div class="field">
             <span class="label">
