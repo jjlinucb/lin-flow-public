@@ -31,6 +31,10 @@ const shared = (kind: Kind): Control[] => {
     { group: "Whole app · changes every screen", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
     { group: "Whole app · changes every screen", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.84, before: b.glass, root: true },
     { group: "Whole app · changes every screen", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
+    { group: "Flow · changes every screen", key: "--flow-wash", label: "Color wash on the main window", min: 0, max: 1, step: 0.05, unit: "", start: 0.45, before: 0, root: true },
+    { group: "Flow · changes every screen", key: "--flow-edge", label: "Color ring on the glass", min: 0, max: 1, step: 0.05, unit: "", start: 0.75, before: 0, root: true },
+    { group: "Flow · changes every screen", key: "--flow-fill", label: "Blue and violet in buttons and numbers", min: 0, max: 100, step: 5, unit: "%", start: 85, before: 0, root: true },
+    { group: "Flow · changes every screen", key: "--flow-speed", label: "Drift time (lower is faster)", min: 4, max: 40, step: 1, unit: "s", start: 16, before: 16, root: true },
   ];
 };
 

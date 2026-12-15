@@ -17,6 +17,16 @@
   --glass: hsl(var(--tint-h) var(--tint-s) 11% / var(--glass-a));
   --line-l: 78%;
   --head-font: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+  /* The flow: one soft band of color that drifts, as a wash over the window and a ring on the
+     glass, and one deep band (the accent running to blue and violet) for buttons and numbers. */
+  --flow-wash: 0.45;
+  --flow-edge: 0.75;
+  --flow-fill: 85%;
+  --flow-speed: 16s;
+  --flow: linear-gradient(90deg, #e4578e, #ffd1a0, #bfdbd4, #94c3f6, #9c92f1, #ee9dda, #e4578e);
+  --deep-2: color-mix(in srgb, #2b4bff var(--flow-fill), var(--accent));
+  --deep-3: color-mix(in srgb, #8a38f5 var(--flow-fill), var(--accent));
+  --deep: linear-gradient(100deg, var(--accent), var(--deep-2) 55%, var(--deep-3));
   /* Sizes are multiples of the plain look: text, room around things, and corners. */
   --type: 1;
   --room: 1;
@@ -55,6 +65,8 @@
     --faint: hsl(var(--tint-h) var(--tint-s) calc(86% - var(--muted-l) * 0.72));
     --accent: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l) + 12%));
     --chip: hsl(var(--tint-h) var(--tint-s) calc(98.5% - var(--line-l) * 0.85));
+    --deep-2: color-mix(in srgb, #6f8bff var(--flow-fill), var(--accent));
+    --deep-3: color-mix(in srgb, #b07cff var(--flow-fill), var(--accent));
     --shadow: none;
   }
 }
@@ -1410,4 +1422,126 @@ button.sides:hover:not(:disabled) {
 
 .note-chat-turn {
   margin-bottom: calc(12px * var(--room));
+}
+
+/* The flow, on every window. */
+
+@keyframes flow-run {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@keyframes flow-drift {
+  0% {
+    transform: translate3d(-4%, 3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, -4%, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-4%, 3%, 0) scale(1);
+  }
+}
+
+/* The wash: soft blobs of the band's colors that drift over the main window. It lies on top and
+   multiplies, so every surface under it takes the color and the text stays as dark as it was. */
+body.main::after {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: 50;
+  pointer-events: none;
+  opacity: var(--flow-wash);
+  mix-blend-mode: multiply;
+  background:
+    radial-gradient(38% 42% at 12% 88%, #ee9dda 0%, transparent 70%),
+    radial-gradient(34% 40% at 92% 10%, #94c3f6 0%, transparent 70%),
+    radial-gradient(30% 34% at 70% 96%, #9c92f1 0%, transparent 72%),
+    radial-gradient(26% 30% at 30% 4%, #ffd1a0 0%, transparent 72%),
+    radial-gradient(26% 30% at 100% 52%, #bfdbd4 0%, transparent 75%);
+  animation: flow-drift calc(var(--flow-speed) * 2.5) ease-in-out infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.main::after {
+    mix-blend-mode: screen;
+    opacity: calc(var(--flow-wash) * 0.35);
+  }
+}
+
+/* The ring: the band as a hairline around each piece of glass, running slowly. */
+.pill-body,
+.toast-card,
+.nav {
+  position: relative;
+}
+
+.pill-body::before,
+.toast-card::before,
+.tracker-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--flow-edge);
+  background: var(--flow) 0 0 / 300% 100%;
+  animation: flow-run var(--flow-speed) linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.tracker-head::after {
+  height: 1.5px;
+  background: var(--flow) 0 0 / 300% 100%;
+  animation: flow-run var(--flow-speed) linear infinite;
+}
+
+.chat-msg.mine {
+  background: linear-gradient(120deg,
+    hsl(var(--cc-accent-h) var(--cc-accent-s) calc(var(--cc-accent-l) - 8%) / var(--cc-mine-fill)),
+    color-mix(in srgb, color-mix(in srgb, #2b4bff var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent) 60%,
+    color-mix(in srgb, color-mix(in srgb, #8a38f5 var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent));
+}
+
+/* The deep band: main buttons, the numbers, and a bar on the chosen section. */
+button.primary,
+button.primary:hover:not(:disabled) {
+  background: var(--deep);
+  border-color: transparent;
+}
+
+.stat b {
+  background: var(--deep);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.nav.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--deep-2) 16%, var(--selected)), var(--selected));
+}
+
+.nav.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent), var(--deep-2), var(--deep-3));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.main::after,
+  .pill-body::before,
+  .toast-card::before,
+  .tracker-panel::before,
+  .tracker-head::after {
+    animation: none;
+  }
 }
