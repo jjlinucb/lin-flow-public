@@ -27,7 +27,10 @@ try {
     Wait-Process -Id $ProcId -Timeout 60 -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
     Remove-Item -Recurse -Force $new, $old -ErrorAction SilentlyContinue
-    Expand-Archive $Zip $new -Force
+    # Not Expand-Archive: started from PowerShell 7, Windows PowerShell inherits its module path,
+    # loads the newer Archive module and fails on a .NET call 5.1 doesn't have (CI, 2026-12-07 on).
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $new)
     foreach ($folder in 'lin-flow-windows', 'lin-flow-next-windows') {
         $inner = Join-Path $new $folder
         if (App $inner) {
