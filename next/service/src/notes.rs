@@ -166,8 +166,12 @@ impl NoteWork {
         let me = self.clone();
         let note_id = id.to_string();
         let mut progress = move |p: &str| me.status(&note_id, Some(format!("From the recording: {p}")));
-        // With voice ID on, a line two people share is cut where the voice changes.
-        let voice_model = if settings.voice_id { crate::voices::speaker_model().map_err(|why| log::warn!("voices: {why}; lines are not cut where the voice changes")).ok() } else { None };
+        // With voice ID on, a line two people share is cut where the voice changes, when the
+        // speaker model is at hand: the transcript never waits for it to download.
+        let voice_model = if settings.voice_id { crate::voices::speaker_model_if_ready() } else { None };
+        if settings.voice_id && voice_model.is_none() {
+            log::warn!("voices: the speaker model is not ready; lines are not cut where the voice changes");
+        }
         let differ = voice_model.as_deref().map(linflow_core::meeting::voices::differ);
         let differ = differ.as_ref().map(|d| d as linflow_core::meeting::regions::Differ);
         match linflow_core::meeting::regions::transcribe_note(&self.ctx.notes, id, &mut rec, &cleaner, differ, &mut progress) {
@@ -186,11 +190,22 @@ impl NoteWork {
                     log::info!("notes: {id} transcribed from audio: {} segments in {:.1} s", segments.len(), started.elapsed().as_secs_f64());
                     self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
                     if self.ctx.settings().voice_id {
-                        self.status(id, Some("Telling the voices apart…".into()));
-                        if let Err(why) = crate::voices::run(&self.ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new()) {
-                            log::warn!("voices: {why}; the lines keep the names the call window gave");
+                        let pass = |ctx: &Context, id: &str| {
+                            if let Err(why) = crate::voices::run(ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new()) {
+                                log::warn!("voices: {why}; the lines keep the names the call window gave");
+                            }
+                            ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
+                        };
+                        if crate::voices::speaker_model_if_ready().is_some() {
+                            self.status(id, Some("Telling the voices apart…".into()));
+                            pass(&self.ctx, id);
+                        } else {
+                            // The model is still to fetch: the summary goes ahead with the names
+                            // the call window gave, and the voices are placed when it arrives.
+                            log::info!("voices: the speaker model is not ready; placing the voices after it is fetched");
+                            let (ctx, id) = (self.ctx.clone(), id.to_string());
+                            let _ = std::thread::Builder::new().name("linflow.voices.final".into()).spawn(move || pass(&ctx, &id));
                         }
-                        self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
                     }
                 }
             }
@@ -564,13 +579,13 @@ pub fn relabel(ctx: &Context, id: &str, from: &str, to: &str) -> Result<(), Stri
     if to.is_empty() || from == to {
         return Ok(());
     }
-    // The names the call window gave are what John sees, so they are what he renames.
-    let mut segments = ctx.notes.transcript_named(id);
-    let mut changed = 0;
-    for s in segments.iter_mut().filter(|s| s.speaker == from) {
-        s.speaker = to.to_string();
-        changed += 1;
-    }
+    // The names shown are what John renames. A line whose voice takes the name stays "Others" on
+    // disk, so the voice passes after this still hear it and keep the name with the voice.
+    let shown = ctx.notes.transcript_named(id);
+    let voices = ctx.notes.voices(id);
+    let which = voices.as_ref().map(|v| v.shown_as(from)).unwrap_or_default();
+    let covered = |s: f64, e: f64| voices.as_ref().and_then(|v| v.voice_at(s, e)).is_some_and(|v| which.contains(&v));
+    let (segments, changed) = linflow_core::meeting::voices::renamed_lines(&ctx.notes.transcript(id), &shown, from, to, covered);
     if changed == 0 {
         return Ok(());
     }

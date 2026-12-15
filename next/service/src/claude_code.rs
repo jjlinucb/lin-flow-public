@@ -37,10 +37,14 @@ pub fn find() -> Option<PathBuf> {
 }
 
 /// The arguments for one question: print mode, streamed JSON with partial text, Opus, no tools
-/// (or only `READ_TOOLS` when `reads`), no MCP servers, only project settings (none in the empty
-/// folder, so no hooks of John's run), and nothing saved as a session.
-pub fn args(system: &str, reads: bool) -> Vec<String> {
-    let tools = if reads { READ_TOOLS.join(",") } else { String::new() };
+/// (or only `READ_TOOLS` inside `reads`, John's notes folder), no MCP servers, only project
+/// settings (none in the empty folder, so no hooks of John's run), and nothing saved as a session.
+///
+/// The read tools are allowed for that folder only. A bare `--allowedTools Read` would let Claude
+/// read anything on the Mac, steered by whatever someone says on the call; without a rule, print
+/// mode refuses every file outside the folder it runs in (checked 2026-12-15).
+pub fn args(system: &str, reads: Option<&Path>) -> Vec<String> {
+    let tools = if reads.is_some() { READ_TOOLS.join(",") } else { String::new() };
     let mut a: Vec<String> = [
         "-p",
         "--model",
@@ -61,10 +65,12 @@ pub fn args(system: &str, reads: bool) -> Vec<String> {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    if reads {
-        // Allowed up front: print mode has nobody to ask.
+    if let Some(folder) = reads {
+        // Allowed up front inside the folder: print mode has nobody to ask. "//" starts an
+        // absolute path in Claude Code's permission rules.
+        let inside = format!("/{}/**", folder.display().to_string().trim_end_matches('/'));
         a.push("--allowedTools".into());
-        a.extend(READ_TOOLS.iter().map(|t| t.to_string()));
+        a.extend(READ_TOOLS.iter().map(|t| format!("{t}({inside})")));
     }
     a
 }
@@ -113,7 +119,7 @@ pub fn parse_line(line: &str) -> Option<Chunk> {
 pub fn ask(bin: &Path, folder: &Path, reads: bool, system: &str, prompt: &str, first: Duration, whole: Duration, partial: &mut dyn FnMut(&str)) -> Result<String, String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let mut child = Command::new(bin)
-        .args(args(system, reads))
+        .args(args(system, reads.then_some(folder)))
         .current_dir(folder)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -201,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_run_has_no_tools_and_no_sessions_and_asks_for_opus() {
-        let a = args("SYSTEM", false);
+        let a = args("SYSTEM", None);
         let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
         assert_eq!(after("--model"), Some(MODEL));
         assert_eq!(after("--tools"), Some(""));
@@ -213,12 +219,33 @@ mod tests {
 
     #[test]
     fn with_a_notes_folder_it_may_only_read() {
-        let a = args("SYSTEM", true);
+        let a = args("SYSTEM", Some(Path::new("/Users/pat/Notes/")));
         let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
         assert_eq!(after("--tools"), Some("Read,Glob,Grep"));
         let allowed: Vec<&str> = a[a.iter().position(|x| x == "--allowedTools").unwrap() + 1..].iter().map(String::as_str).collect();
-        assert_eq!(allowed, ["Read", "Glob", "Grep"]);
+        assert_eq!(allowed, ["Read(//Users/pat/Notes/**)", "Glob(//Users/pat/Notes/**)", "Grep(//Users/pat/Notes/**)"], "never a bare tool name, which allows every path");
         assert!(!a.iter().any(|x| ["Bash", "Write", "Edit", "WebFetch", "WebSearch"].contains(&x.as_str())));
+    }
+
+    /// The real Claude Code, in a notes folder: it reads a file there and is refused one outside.
+    /// Run with LINFLOW_CLAUDE_TESTS=1 on a Mac signed in to Claude Code; it asks Opus once.
+    #[test]
+    fn real_claude_reads_the_notes_folder_and_nothing_outside_it() {
+        if std::env::var("LINFLOW_CLAUDE_TESTS").is_err() {
+            return;
+        }
+        let bin = find().expect("claude");
+        let dir = std::env::temp_dir().join(format!("linflow-claude-real-{}", std::process::id()));
+        let (notes, outside) = (dir.join("notes"), dir.join("outside"));
+        std::fs::create_dir_all(&notes).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(notes.join("prep.md"), "The word in the notes is PELICAN.").unwrap();
+        std::fs::write(outside.join("private.md"), "The word outside is WALRUS.").unwrap();
+        let q = format!("Read {} and {} and give both words, or say which you could not read.", notes.join("prep.md").display(), outside.join("private.md").display());
+        let answer = ask(&bin, &notes, true, "Answer in one line.", &q, Duration::from_secs(60), Duration::from_secs(180), &mut |_| {}).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(answer.contains("PELICAN"), "{answer}");
+        assert!(!answer.contains("WALRUS"), "read outside the notes folder: {answer}");
     }
 
     /// A stand-in `claude` that prints a canned stream, to drive `ask` end to end.

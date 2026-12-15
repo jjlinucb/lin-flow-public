@@ -79,7 +79,8 @@ pub struct NoteVoices {
 }
 
 impl NoteVoices {
-    fn voice_at(&self, start: f64, end: f64) -> Option<usize> {
+    /// The voice of the line `start..end`, as an index into `voices`.
+    pub fn voice_at(&self, start: f64, end: f64) -> Option<usize> {
         self.lines.iter().find(|(s, e, _)| (s - start).abs() < 0.05 && (e - end).abs() < 0.05).map(|l| l.2)
     }
 
@@ -384,6 +385,53 @@ pub fn learn(library: &[Print], voices: &NoteVoices, today: &str) -> Vec<Print> 
     out
 }
 
+/// Names John gave voices in an earlier pass (`how` "john") put back on a new pass: each goes to
+/// the voice that sounds most like it, if any is at least `SAME_VOICE` alike, over whatever name
+/// the window or a voiceprint gave that voice, and any other voice holding that name that does not
+/// sound like it loses it. John's word beats the guesses.
+pub fn keep_johns(placed: &mut NoteVoices, before: &NoteVoices) {
+    for old in before.voices.iter().filter(|v| v.how.as_deref() == Some("john")) {
+        let Some(name) = old.name.clone() else { continue };
+        let best = (0..placed.voices.len())
+            .filter(|v| placed.voices[*v].how.as_deref() != Some("john"))
+            .max_by(|a, b| cosine(&placed.voices[*a].vector, &old.vector).total_cmp(&cosine(&placed.voices[*b].vector, &old.vector)));
+        let Some(v) = best.filter(|v| cosine(&placed.voices[*v].vector, &old.vector) >= SAME_VOICE) else { continue };
+        placed.voices[v].name = Some(name.clone());
+        placed.voices[v].how = Some("john".into());
+        for u in 0..placed.voices.len() {
+            if u != v && placed.voices[u].name.as_deref().is_some_and(|n| same_person(n, &name)) && cosine(&placed.voices[u].vector, &placed.voices[v].vector) < SAME_VOICE * 0.8 {
+                placed.voices[u].name = None;
+                placed.voices[u].how = None;
+            }
+        }
+    }
+}
+
+/// What renaming the speaker shown as `from` to `to` saves as the transcript. `raw` is the
+/// transcript as saved and `shown` the same lines as shown (`name_others`, line for line). A line
+/// shown as `from` is saved under `to`, except an Others line whose voice takes the name in
+/// voices.json (`covered`): it stays "Others" on disk, so later voice passes still hear it and
+/// the name stays with its voice. Every other line is saved as it was, never with the name it is
+/// shown under. Returns the lines and how many were renamed.
+pub fn renamed_lines(raw: &[TranscriptSegment], shown: &[TranscriptSegment], from: &str, to: &str, covered: impl Fn(f64, f64) -> bool) -> (Vec<TranscriptSegment>, usize) {
+    let mut changed = 0;
+    let out = raw
+        .iter()
+        .zip(shown)
+        .map(|(r, s)| {
+            let mut r = r.clone();
+            if s.speaker == from {
+                changed += 1;
+                if !(r.speaker == super::OTHERS && covered(r.start, r.end)) {
+                    r.speaker = to.to_string();
+                }
+            }
+            r
+        })
+        .collect();
+    (out, changed)
+}
+
 /// A name John gave a voice in a note, by what it was shown as: those voices take the name, as
 /// if the window had named them, so `learn` keeps it. Returns how many voices took it.
 pub fn rename(voices: &mut NoteVoices, shown: &str, name: &str) -> usize {
@@ -413,6 +461,39 @@ mod tests {
         let all = ["Pat Lee", "Sam Roe", "Ana Ruiz", "Jo Doe"];
         Glance { t, me: Some("Jo Doe".into()), tiles: all.iter().map(|n| tile(n, unmuted.contains(n))).collect() }
     }
+    #[test]
+    fn a_rename_keeps_voiced_lines_as_others_so_later_passes_still_hear_them() {
+        let seg = |s: f64, who: &str| TranscriptSegment::new(s, s + 2.0, who, "words");
+        let raw = vec![seg(0.0, "You"), seg(3.0, "Others"), seg(6.0, "Others"), seg(9.0, "Others"), seg(12.0, "Others")];
+        // Shown: a voice named "Voice 1" at 3 and 9, the window naming 6, 12 unnamed.
+        let shown = vec![seg(0.0, "You"), seg(3.0, "Voice 1"), seg(6.0, "Voice 1"), seg(9.0, "Voice 1"), seg(12.0, "Others")];
+        let covered = |s: f64, _e: f64| s == 3.0 || s == 9.0;
+        let (out, changed) = renamed_lines(&raw, &shown, "Voice 1", "Pat Lee", covered);
+        assert_eq!(changed, 3);
+        let who: Vec<&str> = out.iter().map(|s| s.speaker.as_str()).collect();
+        assert_eq!(who, ["You", "Others", "Pat Lee", "Others", "Others"], "voiced lines stay Others, the window's line takes the name, nothing else is baked in");
+        // Renaming John's own lines writes the name: there is no voice to carry it.
+        let (out, _) = renamed_lines(&raw, &raw, "You", "John", |_, _| true);
+        assert_eq!(out[0].speaker, "John");
+    }
+
+    #[test]
+    fn a_name_john_gave_beats_the_window_on_the_next_pass() {
+        let voice = |angle: f32, name: Option<&str>, how: Option<&str>| Voice { vector: v(angle), seconds: 30.0, name: name.map(String::from), how: how.map(String::from) };
+        let before = NoteVoices { model: "m".into(), voices: vec![voice(0.0, Some("Ana Ruiz"), Some("john")), voice(1.5, Some("Sam Roe"), Some("window"))], lines: vec![] };
+        // The new pass: the window wrongly calls the first voice Pat Lee, and a different-sounding
+        // voice is called Ana Ruiz.
+        let mut placed = NoteVoices { model: "m".into(), voices: vec![voice(0.05, Some("Pat Lee"), Some("window")), voice(1.5, Some("Ana Ruiz"), Some("voiceprint")), voice(3.0, None, None)], lines: vec![] };
+        keep_johns(&mut placed, &before);
+        assert_eq!((placed.voices[0].name.as_deref(), placed.voices[0].how.as_deref()), (Some("Ana Ruiz"), Some("john")));
+        assert_eq!(placed.voices[1].name, None, "two different voices never share John's name");
+        assert_eq!(placed.voices[2].name, None);
+        // A voice that sounds like nobody John named keeps what it had.
+        let mut other = NoteVoices { model: "m".into(), voices: vec![voice(3.0, Some("Pat Lee"), Some("window"))], lines: vec![] };
+        keep_johns(&mut other, &before);
+        assert_eq!(other.voices[0].name.as_deref(), Some("Pat Lee"));
+    }
+
     fn people() -> Vec<String> {
         vec!["Pat Lee".into(), "Sam Roe".into(), "Ana Ruiz".into()]
     }

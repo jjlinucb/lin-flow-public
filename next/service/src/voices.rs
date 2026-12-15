@@ -55,6 +55,24 @@ pub fn speaker_model() -> Result<Arc<SpeakerModel>, String> {
     Ok(m)
 }
 
+/// The speaker model only if it can be had now, without the network or a wait: already loaded,
+/// or checked on disk and loaded. None while another pass holds it (downloading, say) and when it
+/// was never fetched. For the whole-file transcript, which must never wait on voice ID.
+pub fn speaker_model_if_ready() -> Option<Arc<SpeakerModel>> {
+    let slot = LOADED.get_or_init(|| Mutex::new(None));
+    let mut slot = slot.try_lock().ok()?;
+    if let Some(m) = slot.as_ref() {
+        return Some(m.clone());
+    }
+    let path = model_path();
+    if !model::file_matches(&path) {
+        return None;
+    }
+    let m = Arc::new(SpeakerModel::load(&path).ok()?);
+    *slot = Some(m.clone());
+    Some(m)
+}
+
 pub fn library() -> Vec<Print> {
     std::fs::read_to_string(library_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
@@ -97,16 +115,9 @@ pub fn run(ctx: &Context, id: &str, last: bool, budget: Duration, cache: &mut Ca
     let people = voices::people_on_call(&glances, &invited, me.as_deref());
     let prints = library();
     let mut placed = voices::place(&lines, &glances, &people, &prints, model::MODEL_NAME);
-    // Names John gave voices in this note before stay given.
+    // Names John gave voices in this note before stay given, over the window's and voiceprints'.
     if let Some(before) = ctx.notes.voices(id) {
-        for old in before.voices.iter().filter(|v| v.how.as_deref() == Some("john")) {
-            if let Some(v) = placed.voices.iter_mut().filter(|v| v.name.is_none()).max_by(|a, b| model::cosine(&a.vector, &old.vector).total_cmp(&model::cosine(&b.vector, &old.vector))) {
-                if model::cosine(&v.vector, &old.vector) >= voices::SAME_VOICE {
-                    v.name = old.name.clone();
-                    v.how = Some("john".into());
-                }
-            }
-        }
+        voices::keep_johns(&mut placed, &before);
     }
     ctx.notes.save_voices(id, &placed).map_err(|e| e.to_string())?;
     if last {
@@ -152,6 +163,18 @@ pub fn forget_all() {
 
 #[cfg(test)]
 mod tests {
+    /// With no model on disk the transcript's check gives up at once, and never fetches it.
+    #[test]
+    fn the_transcript_never_waits_for_the_speaker_model() {
+        if super::model_path().exists() {
+            return;
+        }
+        let t = std::time::Instant::now();
+        assert!(super::speaker_model_if_ready().is_none());
+        assert!(t.elapsed() < std::time::Duration::from_millis(500));
+        assert!(!super::model_path().exists() && !super::model_path().with_extension("onnx.part").exists(), "nothing was downloaded");
+    }
+
     /// Fetches the real model into the data folder and checks it: run with LINFLOW_NET_TESTS=1
     /// and LINFLOW_DATA_DIR set to a throwaway folder.
     #[test]
