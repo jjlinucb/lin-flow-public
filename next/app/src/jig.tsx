@@ -6,29 +6,39 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+/** `root` puts the token on the page's root, where the color tokens are worked out. */
 type Control =
-  | { key: string; label: string; group: string; min: number; max: number; step: number; unit: string; start: number; before: number }
-  | { key: string; label: string; group: string; options: [string, string][]; start: string; before: string };
+  | { key: string; label: string; group: string; min: number; max: number; step: number; unit: string; start: number; before: number; root?: boolean }
+  | { key: string; label: string; group: string; options: [string, string][]; start: string; before: string; root?: boolean };
 
 const SYSTEM = '-apple-system, system-ui, sans-serif';
 const ROUNDED = 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif';
 const SERIF = 'ui-serif, "New York", Georgia, serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 
+/** The whole app's look: the same controls in every jig, and one value each in styles.css, so the
+ *  windows cannot drift apart (John, 2026-12-15: "the overall screen needs to be consistent").
+ *  Only what the look was `before` differs by window. */
+const shared = (kind: "chat" | "main"): Control[] => {
+  const b = kind === "chat" ? { ah: 211, al: 64, th: 240, ts: 4, soft: 0.55, glass: 0.94 } : { ah: 211, al: 50, th: 240, ts: 0, soft: 0.2, glass: 0.94 };
+  return [
+    { group: "Whole app", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: b.ah, root: true },
+    { group: "Whole app", key: "--accent-l", label: "Accent brightness", min: 30, max: 70, step: 1, unit: "%", start: 35, before: b.al, root: true },
+    { group: "Whole app", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
+    { group: "Whole app", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
+    { group: "Whole app", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 0.98, before: b.soft, root: true },
+    { group: "Whole app", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.85, before: b.glass, root: true },
+    { group: "Whole app", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
+  ];
+};
+
 /** `start` is what styles.css holds now; `before` is the panel as it shipped on 2026-12-15. */
-const CONTROLS: Control[] = [
-  { group: "Panel", key: "--cc-glass", label: "Glass darkness", min: 0.6, max: 1, step: 0.01, unit: "", start: 0.77, before: 0.94 },
-  { group: "Panel", key: "--cc-hue", label: "Glass tint color", min: 0, max: 360, step: 1, unit: "", start: 189, before: 240 },
-  { group: "Panel", key: "--cc-tint", label: "Glass tint strength", min: 0, max: 40, step: 1, unit: "%", start: 18, before: 4 },
+const CHAT: Control[] = [
   { group: "Panel", key: "--cc-radius", label: "Panel corners", min: 0, max: 28, step: 1, unit: "px", start: 23, before: 12 },
   { group: "Panel", key: "--cc-pad", label: "Room around things", min: 6, max: 24, step: 1, unit: "px", start: 6, before: 10 },
   { group: "Type", key: "--cc-size", label: "Text size", min: 11, max: 17, step: 0.5, unit: "px", start: 11, before: 12.5 },
   { group: "Type", key: "--cc-leading", label: "Line spacing", min: 1.2, max: 1.8, step: 0.05, unit: "", start: 1.2, before: 1.45 },
-  { group: "Type", key: "--cc-soft", label: "Secondary text strength", min: 0.4, max: 1, step: 0.02, unit: "", start: 0.56, before: 0.55 },
-  { group: "Type", key: "--cc-title-font", label: "Title font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM },
-  { group: "Accent", key: "--cc-accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: 211 },
-  { group: "Accent", key: "--cc-accent-l", label: "Accent brightness", min: 40, max: 75, step: 1, unit: "%", start: 47, before: 64 },
-  { group: "Accent", key: "--cc-seam", label: "Header seam glow", min: 0, max: 1, step: 0.05, unit: "", start: 1, before: 0 },
+  { group: "Panel", key: "--cc-seam", label: "Header seam glow", min: 0, max: 1, step: 0.05, unit: "", start: 1, before: 0 },
   { group: "Messages", key: "--cc-answer-fill", label: "Answer bubble fill", min: 0, max: 0.2, step: 0.01, unit: "", start: 0.08, before: 0.09 },
   { group: "Messages", key: "--cc-mine-fill", label: "My question fill", min: 0.3, max: 1, step: 0.05, unit: "", start: 0.8, before: 0.85 },
   { group: "Messages", key: "--cc-bubble-radius", label: "Bubble corners", min: 4, max: 22, step: 1, unit: "px", start: 17, before: 12 },
@@ -37,10 +47,19 @@ const CONTROLS: Control[] = [
   { group: "Motion", key: "--cc-pulse", label: "Recording dot pulse", min: 0, max: 10, step: 1, unit: "px", start: 5, before: 0 },
 ];
 
+/** The main window. Sizes are multiples of the plain look it shipped with on 2026-12-15. */
+const MAIN: Control[] = [
+  { group: "Size", key: "--type", label: "Text size", min: 0.7, max: 1.3, step: 0.01, unit: "", start: 0.85, before: 1 },
+  { group: "Size", key: "--room", label: "Room around things", min: 0.3, max: 1.8, step: 0.05, unit: "", start: 0.6, before: 1 },
+  { group: "Size", key: "--round", label: "Corners", min: 0, max: 12, step: 0.1, unit: "", start: 7, before: 1 },
+  { group: "Surfaces", key: "--line-l", label: "Lines and chips (lower is stronger)", min: 65, max: 96, step: 0.5, unit: "%", start: 78, before: 90, root: true },
+];
+const MAIN_BEFORE_ONLY: Record<string, string> = { "--accent-s": "100%" };
+
 /** The message spring: damping below 1 overshoots, at 1 and above it settles without a bounce. */
 const SPRING = { damping: { start: 0.92, before: 1 }, response: { start: 0.62, before: 0 } };
 /** Tokens the before view also needs that no control moves. */
-const BEFORE_ONLY: Record<string, string> = { "--cc-light": "10%", "--cc-accent-s": "100%" };
+const BEFORE_ONLY: Record<string, string> = { "--accent-s": "100%" };
 
 /** A spring's position over time, as points from 0 to 1 that may pass 1 on the way. */
 function spring(damping: number, points = 40): number[] {
@@ -66,9 +85,11 @@ const easing = (damping: number) =>
     .map((x) => x.toFixed(3))
     .join(", ")})`;
 
-const POS_KEY = "jig-position";
 
-function Jig() {
+
+function Jig({ kind }: { kind: "chat" | "main" }) {
+  const CONTROLS = [...shared(kind), ...(kind === "chat" ? CHAT : MAIN)];
+  const chat = kind === "chat";
   const [values, setValues] = useState<Record<string, number | string>>(() => Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));
   const [damping, setDamping] = useState(SPRING.damping.start);
   const [response, setResponse] = useState(SPRING.response.start);
@@ -77,9 +98,9 @@ function Jig() {
   const [open, setOpen] = useState(true);
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     try {
-      return JSON.parse(localStorage.getItem(POS_KEY) ?? "") as { x: number; y: number };
+      return JSON.parse(localStorage.getItem(`jig-position-${kind}`) ?? "") as { x: number; y: number };
     } catch {
-      return { x: 16, y: 16 };
+      return { x: kind === "chat" ? 16 : Math.max(16, window.innerWidth - 350), y: 16 };
     }
   });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -87,10 +108,13 @@ function Jig() {
   // Every change goes straight onto the page.
   useEffect(() => {
     const style = document.body.style;
+    const root = document.documentElement.style;
     for (const c of CONTROLS) {
       const v = before ? c.before : values[c.key];
-      style.setProperty(c.key, "unit" in c ? `${v}${c.unit}` : String(v));
+      (c.root ? root : style).setProperty(c.key, "unit" in c ? `${v}${c.unit}` : String(v));
     }
+    for (const [k, v] of Object.entries(chat ? BEFORE_ONLY : MAIN_BEFORE_ONLY)) before ? root.setProperty(k, v) : root.removeProperty(k);
+    if (!chat) return;
     for (const [k, v] of Object.entries(BEFORE_ONLY)) before ? style.setProperty(k, v) : style.removeProperty(k);
     style.setProperty("--cc-pop-ms", before ? "0ms" : `${Math.round(response * 1000)}ms`);
     style.setProperty("--cc-pop-ease", before ? "linear" : easing(damping));
@@ -98,8 +122,8 @@ function Jig() {
 
   const changed: string[] = [];
   for (const c of CONTROLS) if (values[c.key] !== c.start) changed.push(`${c.label} (${c.key}): ${c.start} → ${"options" in c ? c.options.find((o) => o[1] === values[c.key])?.[0] : values[c.key]}${"unit" in c ? c.unit : ""}`);
-  if (damping !== SPRING.damping.start) changed.push(`Message spring damping: ${SPRING.damping.start} → ${damping}`);
-  if (response !== SPRING.response.start) changed.push(`Message spring response: ${SPRING.response.start}s → ${response}s`);
+  if (chat && damping !== SPRING.damping.start) changed.push(`Message spring damping: ${SPRING.damping.start} → ${damping}`);
+  if (chat && response !== SPRING.response.start) changed.push(`Message spring response: ${SPRING.response.start}s → ${response}s`);
 
   const reset = () => {
     setValues(Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));
@@ -116,7 +140,7 @@ function Jig() {
   };
 
   const send = async () => {
-    const body = { at: new Date().toISOString(), changed, values: { ...values, damping, response, ease: easing(damping) } };
+    const body = { at: new Date().toISOString(), kind, changed, values: chat ? { ...values, damping, response, ease: easing(damping) } : values };
     try {
       const r = await fetch("/__jig", { method: "POST", body: JSON.stringify(body) });
       setSent(r.ok ? `Sent ${changed.length} change${changed.length === 1 ? "" : "s"}. Claude is applying them.` : "Could not send.");
@@ -144,10 +168,10 @@ function Jig() {
         }}
         onPointerUp={() => {
           drag.current = null;
-          localStorage.setItem(POS_KEY, JSON.stringify(pos));
+          localStorage.setItem(`jig-position-${kind}`, JSON.stringify(pos));
         }}
       >
-        <b>Call chat jig</b>
+        <b>{chat ? "Call chat jig" : "Main window jig"}</b>
         <span class="jig-count">{changed.length} changed</span>
         <button onClick={() => setOpen(!open)}>{open ? "Fold" : "Open"}</button>
       </div>
@@ -187,7 +211,7 @@ function Jig() {
                   </button>
                 </label>
               ))}
-              {g === "Motion" ? (
+              {chat && g === "Motion" ? (
                 <>
                   <label class="jig-row">
                     <span class="jig-label">Message bounce (damping)</span>
@@ -238,6 +262,7 @@ const CSS = `
 .jig-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .jig-top { padding-top: 6px; }
 .jig-label { flex: 0 0 128px; }
+.jig { user-select: none; }
 .jig-row input[type=range] { flex: 1; min-width: 0; accent-color: #3c55c8; }
 .jig-value { flex: 0 0 44px; text-align: right; font-variant-numeric: tabular-nums; color: #2d3139; }
 .jig button { background: #e9ebf1; color: #1d1f24; border: none; border-radius: 7px; padding: 4px 9px; font: inherit; cursor: pointer; }
@@ -256,12 +281,12 @@ body.jig-stage { display: flex; align-items: center; justify-content: center; mi
 `;
 
 /** Puts the panel on a stage the size of its window, with something behind it for the glass. */
-export function startJig() {
+export function startJig(kind: "chat" | "main") {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
-  document.body.classList.add("jig-stage");
+  if (kind === "chat") document.body.classList.add("jig-stage");
   const host = document.createElement("div");
   document.body.append(host);
-  render(<Jig />, host);
+  render(<Jig kind={kind} />, host);
 }
