@@ -4,6 +4,7 @@
 //! returns quickly, and anything slow runs on a thread of its own.
 
 pub mod calendar;
+pub mod claude_code;
 pub mod command;
 pub mod context;
 pub mod detect;
@@ -16,6 +17,7 @@ pub mod meeting;
 pub mod notes;
 pub mod readback;
 pub mod sync;
+pub mod voices;
 
 pub use context::Context;
 pub use events::{DictationState, Event, NoteEvent, Sink, Toast, ToastAction};
@@ -380,7 +382,7 @@ impl Service {
 
     pub fn note(&self, id: &str) -> Option<NoteDetail> {
         let note = self.ctx.notes.load(id)?;
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         let recording = self.meetings.recording_id().as_deref() == Some(id);
         Some(NoteDetail {
             speakers: notes::speakers(&segments),

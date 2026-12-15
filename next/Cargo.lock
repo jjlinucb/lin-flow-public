@@ -2264,6 +2264,7 @@ dependencies = [
  "rubato",
  "serde",
  "serde_json",
+ "sha2",
  "symphonia",
  "unicode-normalization",
  "unicode-properties",

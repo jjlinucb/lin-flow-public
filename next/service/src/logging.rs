@@ -26,6 +26,12 @@ impl FileLog {
     }
 }
 
+/// Whether a log line is Lin Flow's own: its crates are `linflow_*`, and the app itself is
+/// `lin_flow_next`, whose lines were dropped until 2026-12-15.
+fn own_line(target: &str) -> bool {
+    target.starts_with("linflow") || target.starts_with("lin_flow")
+}
+
 impl log::Log for FileLog {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
         metadata.level() <= log::Level::Info
@@ -36,7 +42,7 @@ impl log::Log for FileLog {
             return;
         }
         // Other crates' chatter stays out: only Lin Flow's own lines.
-        if !record.target().starts_with("linflow") {
+        if !own_line(record.target()) {
             return;
         }
         let line = format!("{} {:<5} {}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"), record.level(), record.args());
@@ -74,5 +80,17 @@ pub fn start(echo: bool) {
     let logger = FileLog { path: path(), file: Mutex::new(None), echo };
     if log::set_boxed_logger(Box::new(logger)).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The app's own lines reach the log: `lin_flow_next` was filtered out as another crate's
+    /// chatter, so nothing the app logged (the call chat closing, say) was ever written.
+    #[test]
+    fn the_apps_own_lines_are_logged_and_other_crates_are_not() {
+        assert!(super::own_line("linflow_service::voices"));
+        assert!(super::own_line("lin_flow_next"));
+        assert!(!super::own_line("tao::platform_impl"));
     }
 }

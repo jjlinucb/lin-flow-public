@@ -66,12 +66,7 @@ pub fn regions(levels: &[f32], total_samples: usize, p: &Params) -> Vec<Region> 
         return vec![];
     }
     let fs = frame_samples(p.frame_seconds) as i64;
-    let mut sorted = levels.to_vec();
-    sorted.sort_by(f32::total_cmp);
-    // max and min rather than clamp: a NaN level from a broken device still gives a floor.
-    #[allow(clippy::manual_clamp)]
-    let floor = sorted[sorted.len() / 10].max(0.0005).min(0.05);
-    let threshold = p.minimum_threshold.max(floor * 3.0);
+    let threshold = threshold(levels, p);
     // Rounded, not truncated: 0.3 / 0.1 is 2.9999999999999996 in floating point.
     let frames = |seconds: f64| (seconds / p.frame_seconds).round() as i64;
     let close_gap = frames(p.close_gap_seconds).max(1);
@@ -150,6 +145,71 @@ pub fn regions(levels: &[f32], total_samples: usize, p: &Params) -> Vec<Region> 
     out
 }
 
+/// The speech threshold for one track's levels, as `regions` explains.
+fn threshold(levels: &[f32], p: &Params) -> f32 {
+    let mut sorted = levels.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    // max and min rather than clamp: a NaN level from a broken device still gives a floor.
+    #[allow(clippy::manual_clamp)]
+    let floor = sorted.get(sorted.len() / 10).copied().unwrap_or(0.0).max(0.0005).min(0.05);
+    p.minimum_threshold.max(floor * 3.0)
+}
+
+/// The shortest pause inside a region where one voice may hand over to another.
+pub const TURN_PAUSE_SECONDS: f64 = 0.2;
+/// How much audio each side of a pause is heard with when deciding whether the voice changed.
+pub const TURN_SIDE_SECONDS: f64 = 4.0;
+
+/// Says whether two stretches of a track are two different people talking.
+pub type Differ<'a> = &'a (dyn Fn(&[f32], &[f32]) -> bool + Sync);
+
+/// The pauses inside `region`, as sample offsets from its start at each pause's middle: runs of
+/// quiet frames at least `TURN_PAUSE_SECONDS` long. Regions merge speech up to 2 s apart, so one
+/// region can hold two people taking turns; these are the places it could change hands.
+pub fn pauses(levels: &[f32], region: Region, p: &Params) -> Vec<usize> {
+    let fs = frame_samples(p.frame_seconds);
+    let threshold = threshold(levels, p);
+    let min = ((TURN_PAUSE_SECONDS / p.frame_seconds).round() as usize).max(1);
+    let (first, last) = (region.start / fs, (region.end / fs).min(levels.len()));
+    let mut out = vec![];
+    let mut quiet_from: Option<usize> = None;
+    let mut spoke = false;
+    for (f, &level) in levels.iter().enumerate().take(last).skip(first) {
+        if level > threshold {
+            if let Some(q) = quiet_from.take() {
+                if spoke && f - q >= min {
+                    out.push(((q + f) / 2 * fs).saturating_sub(region.start));
+                }
+            }
+            spoke = true;
+        } else if quiet_from.is_none() {
+            quiet_from = Some(f);
+        }
+    }
+    out
+}
+
+/// Where a region's audio changes hands. The pauses cut it into pieces, each at least as long as
+/// the voice model needs (`voice::MIN_SECONDS`; a pause closer than that to the last one, or to
+/// the end, is passed over), and a cut goes between two neighbours `differ` says are two people.
+/// Each side is heard for at most `TURN_SIDE_SECONDS` next to the pause.
+pub fn turns(samples: &[f32], pauses: &[usize], differ: Differ) -> Vec<usize> {
+    let side = (TURN_SIDE_SECONDS * SAMPLE_RATE_F) as usize;
+    let min = (crate::voice::MIN_SECONDS * SAMPLE_RATE_F).ceil() as usize;
+    let mut bounds = vec![0];
+    for &c in pauses {
+        if c >= bounds[bounds.len() - 1] + min && c + min <= samples.len() {
+            bounds.push(c);
+        }
+    }
+    bounds.push(samples.len());
+    bounds
+        .windows(3)
+        .filter(|w| differ(&samples[w[0].max(w[1].saturating_sub(side))..w[1]], &samples[w[1]..w[2].min(w[1] + side)]))
+        .map(|w| w[1])
+        .collect()
+}
+
 /// RMS per frame over a whole track, read in 30 s blocks so an hour of audio never sits in
 /// memory at once.
 pub fn levels(read: &mut dyn FnMut(usize, usize) -> Vec<f32>, total_samples: usize, frame_seconds: f64) -> Vec<f32> {
@@ -181,6 +241,7 @@ pub fn transcribe_track(
     speaker: &str,
     rec: &mut dyn Recognizer,
     cleaner: &TextCleaner,
+    differ: Option<Differ>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Vec<TranscriptSegment>, String> {
     let info = wav::info(path).filter(|i| i.sample_rate == audio::SAMPLE_RATE && i.channels == 1 && i.bits == 16);
@@ -205,22 +266,36 @@ pub fn transcribe_track(
         if audio::peak(&samples) <= 0.01 {
             continue;
         }
-        let text = cleaner.clean(&rec.recognize(&samples)?);
-        if text.is_empty() {
-            continue;
+        // One region can hold two people taking turns: each turn gets its own line.
+        let cuts = match differ {
+            Some(d) => turns(&samples, &pauses(&lv, *r, &p), d),
+            None => vec![],
+        };
+        let bounds: Vec<usize> = std::iter::once(0).chain(cuts).chain(std::iter::once(samples.len())).collect();
+        for w in bounds.windows(2) {
+            let piece = &samples[w[0]..w[1]];
+            if audio::peak(piece) <= 0.01 {
+                continue;
+            }
+            let text = cleaner.clean(&rec.recognize(piece)?);
+            if text.is_empty() {
+                continue;
+            }
+            segments.push(TranscriptSegment::new((r.start + w[0]) as f64 / SAMPLE_RATE_F, (r.start + w[1]) as f64 / SAMPLE_RATE_F, speaker, &text));
         }
-        segments.push(TranscriptSegment::new(r.start as f64 / SAMPLE_RATE_F, r.end as f64 / SAMPLE_RATE_F, speaker, &text));
     }
     Ok(segments)
 }
 
 /// Every saved track of a note, merged in time order, with the microphone's echo of the other
-/// side dropped. Fails if the note has no audio.
+/// side dropped. Fails if the note has no audio. `differ`, when given, splits the other side's
+/// lines where one voice hands over to another; the microphone is John alone.
 pub fn transcribe_note(
     store: &NotesStore,
     id: &str,
     rec: &mut dyn Recognizer,
     cleaner: &TextCleaner,
+    differ: Option<Differ>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Vec<TranscriptSegment>, String> {
     let mut all = vec![];
@@ -232,7 +307,8 @@ pub fn transcribe_note(
         }
         found = true;
         let _ = wav::repair_header(&path);
-        all.extend(transcribe_track(&path, speaker, rec, cleaner, progress)?);
+        let differ = if speaker == super::OTHERS { differ } else { None };
+        all.extend(transcribe_track(&path, speaker, rec, cleaner, differ, progress)?);
     }
     if !found {
         return Err("This meeting has no saved audio to transcribe.".into());
@@ -270,6 +346,31 @@ mod tests {
         lv[300] = 0.02;
         let r = regions(&lv, lv.len() * 1600, &Params::default());
         assert_eq!(r, vec![Region { start: 97 * 1600, end: 300 * 1600 }, Region { start: 300 * 1600, end: 503 * 1600 }]);
+    }
+
+    #[test]
+    fn pauses_inside_a_region_are_found_at_their_middle() {
+        // 1 s quiet, 2 s speech, 0.4 s pause, 2 s speech, 0.1 s dip, 1 s speech, 1 s quiet.
+        let lv = levels_of(&[(0.001, 10), (0.1, 20), (0.001, 4), (0.1, 20), (0.001, 1), (0.1, 10), (0.001, 10)]);
+        let region = Region { start: 10 * 1600, end: 65 * 1600 };
+        assert_eq!(pauses(&lv, region, &Params::default()), vec![(32 - 10) * 1600]);
+    }
+
+    #[test]
+    fn a_region_is_cut_only_where_the_voice_changes() {
+        // One voice for 3 s, another for 6 s, the first again for 3 s, pausing every 1.5 s, with
+        // one extra pause too close to the one before to make a piece of its own.
+        let sec = 16_000;
+        let voice = |v: f32, n: usize| std::iter::repeat_n(v, n);
+        let samples: Vec<f32> = voice(0.1, 3 * sec).chain(voice(0.2, 6 * sec)).chain(voice(0.1, 3 * sec)).collect();
+        let half = sec / 2;
+        let pauses = vec![3 * half, 6 * half, 9 * half, 12 * half, 15 * half, 18 * half, 10 * sec, 21 * half];
+        // Two sides differ when their average differs: a stand-in for the voice model.
+        let mean = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+        let differ = |a: &[f32], b: &[f32]| (mean(a) - mean(b)).abs() > 0.03;
+        assert_eq!(turns(&samples, &pauses, &differ), vec![3 * sec, 9 * sec]);
+        let never = |_: &[f32], _: &[f32]| false;
+        assert!(turns(&samples, &pauses, &never).is_empty());
     }
 
     #[test]

@@ -79,6 +79,9 @@ export interface Settings {
   keepMeetingAudio: boolean;
   runningNotes: boolean;
   callTracker: boolean;
+  chatWithClaude: boolean;
+  voiceId: boolean;
+  chatFolder: string;
   transcribeAfterMeeting: boolean;
   meetingUsesMicrophone: boolean;
   meetingUsesSystemAudio: boolean;
@@ -182,6 +185,8 @@ export interface Segment {
 export interface QuestionTurn {
   question: string;
   answer: string;
+  /** Which model answered: "Claude Opus 5.5", "qwen2.5:7b", or the local model with why Claude did not. */
+  by?: string;
   askedAt: string;
 }
 
@@ -252,6 +257,7 @@ export type NoteEvent =
   | { type: "summary"; id: string; text: string }
   | { type: "recap"; id: string; sentence: string }
   | { type: "answer"; id: string }
+  | { type: "answering"; id: string; text: string }
   | { type: "error"; text: string };
 
 export type ServiceEvent =

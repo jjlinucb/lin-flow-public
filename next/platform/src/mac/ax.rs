@@ -30,7 +30,11 @@ extern "C" {
     fn AXUIElementSetAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: CFTypeRef) -> AXError;
     fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> AXError;
     fn AXUIElementGetTypeID() -> usize;
+    fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
 }
+
+/// kAXValueCGSizeType.
+const AX_VALUE_CG_SIZE: u32 = 2;
 
 /// How long one Accessibility read may take before it gives up. The default is six seconds,
 /// and a busy app can use all of it.
@@ -189,4 +193,81 @@ pub fn window_titles(bundle_id: &str) -> Vec<String> {
         }
     }
     titles
+}
+
+fn text(element: AXUIElementRef, attribute: &str) -> Option<String> {
+    copy(element, attribute).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string())
+}
+
+fn area(element: AXUIElementRef) -> f64 {
+    let Some(v) = copy(element, "AXSize") else { return 0.0 };
+    let mut size = [0.0f64; 2];
+    if unsafe { AXValueGetValue(v.as_CFTypeRef(), AX_VALUE_CG_SIZE, size.as_mut_ptr() as *mut c_void) } {
+        size[0] * size[1]
+    } else {
+        0.0
+    }
+}
+
+fn children(element: AXUIElementRef) -> Option<CFArray> {
+    copy(element, "AXChildren").and_then(|v| v.downcast::<CFArray>())
+}
+
+/// Zoom's video tiles in its meeting window, and John's own name from its main window, for
+/// telling who is talking (`linflow_core::meeting::speakers`). Reads labels and sizes only,
+/// through the grant the talk key holds: no picture of the call, no Screen Recording. None when
+/// Zoom is not in a meeting.
+pub fn zoom_glance() -> Option<(Option<String>, Vec<linflow_core::meeting::speakers::Tile>)> {
+    use linflow_core::meeting::speakers::parse_zoom_tile;
+    set_timeout();
+    let apps = NSRunningApplication::runningApplicationsWithBundleIdentifier(&objc2_foundation::NSString::from_str("us.zoom.xos"));
+    let app = apps.iter().next()?;
+    let mut me = None;
+    let mut tiles = vec![];
+    let mut in_meeting = false;
+    unsafe {
+        let element = AXUIElementCreateApplication(app.processIdentifier());
+        if let Some(windows) = copy(element, "AXWindows").and_then(|v| v.downcast::<CFArray>()) {
+            for window in windows.iter() {
+                let window = *window as AXUIElementRef;
+                if text(window, "AXTitle").as_deref() == Some("Zoom Meeting") {
+                    in_meeting = true;
+                }
+                // Tiles sit a few levels down in gallery view; a bounded walk keeps a glance quick.
+                // `held` keeps each child list alive while its elements are on the stack.
+                let mut stack: Vec<(AXUIElementRef, usize)> = vec![(window, 0)];
+                let mut held = vec![];
+                let mut seen = 0;
+                while let Some((e, depth)) = stack.pop() {
+                    seen += 1;
+                    if seen > 600 {
+                        break;
+                    }
+                    let role = text(e, "AXRole").unwrap_or_default();
+                    let label = text(e, "AXDescription").unwrap_or_default();
+                    if me.is_none() && role == "AXButton" {
+                        if let Some(rest) = label.strip_prefix("Zoom, ") {
+                            me = rest.split(", ").next().map(str::to_string);
+                        }
+                    }
+                    if role == "AXTabGroup" && text(e, "AXRoleDescription").as_deref() == Some("Video render") {
+                        if let Some(t) = parse_zoom_tile(&label, area(e)) {
+                            tiles.push(t);
+                        }
+                        continue;
+                    }
+                    if depth < 5 {
+                        if let Some(kids) = children(e) {
+                            for k in kids.iter() {
+                                stack.push((*k as AXUIElementRef, depth + 1));
+                            }
+                            held.push(kids);
+                        }
+                    }
+                }
+            }
+        }
+        CFRelease(element as CFTypeRef);
+    }
+    (in_meeting || !tiles.is_empty()).then_some((me, tiles))
 }

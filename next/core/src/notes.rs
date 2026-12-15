@@ -204,6 +204,9 @@ pub fn transcript_text(segments: &[TranscriptSegment], timestamps: bool) -> Stri
 pub struct QuestionTurn {
     pub question: String,
     pub answer: String,
+    /// Which model answered ("Claude Opus 5.5", "qwen2.5:7b"), shown under the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     #[serde(serialize_with = "ser_date", deserialize_with = "de_date")]
     pub asked_at: DateTime<Utc>,
 }
@@ -319,6 +322,34 @@ impl NotesStore {
     /// Oldest first, by start.
     pub fn transcript(&self, id: &str) -> Vec<TranscriptSegment> {
         read_segments(&self.transcript_path(id))
+    }
+
+    /// The transcript with "Others" lines named after who the call window showed talking
+    /// (`meeting::speakers`), for the model and the window. The plain transcript keeps "Others".
+    pub fn transcript_named(&self, id: &str) -> Vec<TranscriptSegment> {
+        crate::meeting::voices::name_others(&self.transcript(id), self.voices(id).as_ref(), &self.glances(id))
+    }
+
+    /// The note's voices, once they have been told apart.
+    pub fn voices(&self, id: &str) -> Option<crate::meeting::voices::NoteVoices> {
+        serde_json::from_str(&std::fs::read_to_string(self.folder(id).join(crate::meeting::voices::FILE)).ok()?).ok()
+    }
+
+    pub fn save_voices(&self, id: &str, voices: &crate::meeting::voices::NoteVoices) -> std::io::Result<()> {
+        let text = serde_json::to_string(voices).map_err(std::io::Error::other)?;
+        crate::fsutil::write_atomic(&self.folder(id).join(crate::meeting::voices::FILE), text.as_bytes())
+    }
+
+    /// The looks at the call window saved while the note recorded.
+    pub fn glances(&self, id: &str) -> Vec<crate::meeting::speakers::Glance> {
+        std::fs::read_to_string(self.folder(id).join(crate::meeting::speakers::FILE)).map(|t| crate::meeting::speakers::parse(&t)).unwrap_or_default()
+    }
+
+    /// Adds one look at the call window to the note's file.
+    pub fn add_glance(&self, id: &str, glance: &crate::meeting::speakers::Glance) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.folder(id).join(crate::meeting::speakers::FILE))?;
+        writeln!(f, "{}", serde_json::to_string(glance).map_err(std::io::Error::other)?)
     }
 
     /// Replaces the transcript with one made from the saved audio. The first time, the live one

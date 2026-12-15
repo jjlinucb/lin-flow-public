@@ -390,6 +390,20 @@ impl Meetings {
             let stop = notes_stop.clone();
             std::thread::Builder::new().name("linflow.tracker".into()).spawn(move || tracker_loop(ctx, id, stop)).ok()
         });
+        {
+            // Who the call window shows, every second or two, for naming the "Others" lines.
+            let ctx = self.ctx.clone();
+            let id = id.clone();
+            let stop = notes_stop.clone();
+            let _ = std::thread::Builder::new().name("linflow.speakers".into()).spawn(move || glance_loop(ctx, id, stop, now, previous));
+        }
+        if settings.voice_id {
+            // Whose voice each "Others" line is, placed again every couple of minutes.
+            let ctx = self.ctx.clone();
+            let id = id.clone();
+            let stop = notes_stop.clone();
+            let _ = std::thread::Builder::new().name("linflow.voices".into()).spawn(move || voices_loop(ctx, id, stop));
+        }
         *guard = Some(Active {
             note_id: id.clone(),
             app: app.map(|a| a.to_lowercase()),
@@ -793,6 +807,55 @@ fn check_free_space(ctx: &Context) {
     }
 }
 
+/// Looks at the call window while the meeting records and saves what it shows with the note
+/// (`speakers.jsonl`). Nothing is saved while no call window is open.
+fn glance_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>, started: Instant, previous: f64) {
+    let mut saved = 0usize;
+    while !stop.load(Ordering::Relaxed) {
+        if let Some((me, tiles)) = linflow_platform::call_glance() {
+            if !tiles.is_empty() {
+                let glance = linflow_core::meeting::speakers::Glance { t: previous + started.elapsed().as_secs_f64(), me, tiles };
+                if ctx.notes.add_glance(&id, &glance).is_ok() {
+                    saved += 1;
+                    if saved == 1 {
+                        log::info!("speakers: reading the call window, {} tiles", glance.tiles.len());
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_secs_f64(linflow_core::meeting::speakers::EVERY_SECONDS));
+    }
+    log::info!("speakers: {saved} looks at the call window saved");
+}
+
+/// How many times one call tries to get the speaker model before it gives up on live names.
+const MODEL_TRIES: usize = 4;
+
+fn voices_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
+    let mut cache = crate::voices::Cache::new();
+    let mut last = Instant::now();
+    let mut model_failures = 0;
+    while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_secs(5));
+        if last.elapsed() < crate::voices::LIVE_EVERY || stop.load(Ordering::Relaxed) {
+            continue;
+        }
+        last = Instant::now();
+        match crate::voices::run(&ctx, &id, false, crate::voices::LIVE_BUDGET, &mut cache, &|| !stop.load(Ordering::Relaxed)) {
+            Ok(_) => ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.clone() } }),
+            Err(why) => {
+                log::info!("voices: not this time: {why}");
+                // A download that failed once is tried again on the next passes: one dropped
+                // connection should not cost the whole call its names.
+                model_failures += usize::from(why.contains("speaker model"));
+                if why.contains("off") || model_failures >= MODEL_TRIES {
+                    return;
+                }
+            }
+        }
+    }
+}
+
 /// Running notes: every few seconds, whether enough new transcript has come in for a pass, and
 /// at the end, passes until the backlog is noted.
 fn running_notes_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
@@ -814,7 +877,7 @@ fn running_notes_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
         if !finishing {
             std::thread::sleep(Duration::from_secs(10));
             if !stop.load(Ordering::Relaxed) {
-                let fresh = running::window(&ctx.notes.transcript(&id), &noted, running::MAXIMUM_WINDOW_WORDS);
+                let fresh = running::window(&ctx.notes.transcript_named(&id), &noted, running::MAXIMUM_WINDOW_WORDS);
                 if !running::is_due(running::word_count_of(&fresh), last_pass.elapsed().as_secs_f64(), false) {
                     continue;
                 }
@@ -823,7 +886,7 @@ fn running_notes_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
         let last = stop.load(Ordering::Relaxed);
         let mut passes = 0;
         while passes < (if last { 6 } else { 1 }) {
-            let fresh = running::window(&ctx.notes.transcript(&id), &noted, running::MAXIMUM_WINDOW_WORDS);
+            let fresh = running::window(&ctx.notes.transcript_named(&id), &noted, running::MAXIMUM_WINDOW_WORDS);
             let words = running::word_count_of(&fresh);
             if fresh.is_empty() || (last && words < running::FINAL_MINIMUM_WORDS) {
                 break;
@@ -881,7 +944,7 @@ fn tracker_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
         }
         let mut working = ctx.notes.tracker(&id);
         let started = Instant::now();
-        match tracker::step(model.as_mut(), &ctx.notes.transcript(&id), &mut read, &mut working, &title(), last_pass.elapsed().as_secs_f64(), last) {
+        match tracker::step(model.as_mut(), &ctx.notes.transcript_named(&id), &mut read, &mut working, &title(), last_pass.elapsed().as_secs_f64(), last) {
             Ok(Some(step)) => {
                 last_pass = Instant::now();
                 let new: Vec<tracker::Item> = working.items[working.items.len() - step.added..].to_vec();
@@ -1002,7 +1065,7 @@ mod tests {
         assert_eq!(saved.title, "Garden Stand-up");
         let cal = saved.calendar.clone().unwrap();
         assert_eq!((cal.event_id.as_str(), cal.attendees.len()), ("evt1", 2));
-        assert_eq!(saved.heading(), "Garden Stand-up\nWith: Pat Lee, sam", "the summary and tracker are told who was invited");
+        assert_eq!(saved.heading(), "Garden Stand-up\nWith: Pat Lee, Sam", "the summary and tracker are told who was invited");
         let json = std::fs::read_to_string(ctx.notes.folder(&note.id).join("note.json")).unwrap();
         assert!(json.contains("\"startsAt\"") && json.contains("pat@example.com"), "{json}");
 

@@ -53,6 +53,11 @@ pub fn window_titles(_bundle_id: &str) -> Vec<String> {
     vec![]
 }
 
+/// Who the call window shows: Mac only so far.
+pub fn call_glance() -> Option<(Option<String>, Vec<linflow_core::meeting::speakers::Tile>)> {
+    None
+}
+
 pub fn frontmost_app() -> Option<App> {
     None
 }

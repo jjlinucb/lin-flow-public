@@ -117,6 +117,23 @@ fn gws() -> Option<PathBuf> {
     known.chain(on_path).find(|p| p.is_file())
 }
 
+/// Where Node lives on a Mac. `gws` is a Node script (`#!/usr/bin/env node`), and an app started
+/// at login gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin), so on 2026-12-09 every read
+/// failed with "env: node: No such file or directory" until these were added for gws alone.
+const NODE_DIRS: &[&str] = &["/opt/homebrew/opt/node@24/bin", "/opt/homebrew/bin", "/usr/local/bin"];
+
+/// The PATH gws runs with: the Node folders first, then the app's own, each folder once. The
+/// app's own PATH and the rest of the computer are left as they are.
+fn child_path(inherited: Option<&std::ffi::OsStr>) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = NODE_DIRS.iter().map(PathBuf::from).collect();
+    for d in inherited.map(|p| std::env::split_paths(p).collect::<Vec<_>>()).unwrap_or_default() {
+        if !d.as_os_str().is_empty() && !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_default()
+}
+
 /// The primary calendar's timed events from the start of today (or twelve hours back, if that
 /// is earlier) to the end of tomorrow: a call matches against the hours around now, and the
 /// Calendar section shows today and tomorrow.
@@ -137,6 +154,7 @@ pub fn read_google() -> Result<Vec<CalendarEvent>, String> {
     });
     let mut child = Command::new(gws)
         .args(["calendar", "events", "list", "--params", &params.to_string()])
+        .env("PATH", child_path(std::env::var_os("PATH").as_deref()))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -174,4 +192,31 @@ pub fn read_google() -> Result<Vec<CalendarEvent>, String> {
         return Err(format!("gws failed ({status}): {}", why.chars().take(200).collect::<String>()));
     }
     calendar::parse_google(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn gws_finds_node_after_a_login_launch() {
+        // launchd's PATH: no Homebrew, so `env node` failed.
+        let login = child_path(Some(OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin")));
+        assert_eq!(login, "/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+        // A shell's PATH keeps its own folders, each once.
+        let shell = child_path(Some(OsStr::new("/Users/x/bin:/opt/homebrew/bin::/usr/bin")));
+        assert_eq!(shell, "/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin:/Users/x/bin:/usr/bin");
+        assert_eq!(child_path(None), "/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin");
+    }
+
+    /// The real case on this Mac: gws under launchd's PATH. Skips where gws is not installed.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn gws_runs_under_the_login_path() {
+        let Some(gws) = gws() else { return };
+        let out = Command::new(gws).arg("--version").env("PATH", child_path(Some(OsStr::new("/usr/bin:/bin:/usr/sbin:/sbin")))).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!err.contains("node: No such file"), "{err}");
+    }
 }
