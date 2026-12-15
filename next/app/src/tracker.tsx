@@ -229,3 +229,6 @@ function Panel() {
 }
 
 render(<Panel />, document.getElementById("root")!);
+
+// The design jig: the dev server only, and only when asked for with `?jig`.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has("jig")) import("./jig").then((j) => j.startJig());

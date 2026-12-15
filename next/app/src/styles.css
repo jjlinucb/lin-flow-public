@@ -901,24 +901,53 @@ textarea {
   }
 }
 
-/* The call tracker: the toasts' dark glass, a column at the edge of the screen. */
+/* The call panel's look, as tokens: one place to tune it (the jig, `?jig` in dev, moves these). */
+body.tracker {
+  --cc-hue: 189;
+  --cc-tint: 18%;
+  --cc-light: 11%;
+  --cc-glass: 0.77;
+  --cc-radius: 23px;
+  --cc-pad: 6px;
+  --cc-size: 11px;
+  --cc-leading: 1.2;
+  --cc-soft: 0.56;
+  --cc-title-font: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+  --cc-accent-h: 200;
+  --cc-accent-s: 82%;
+  --cc-accent-l: 47%;
+  --cc-seam: 1;
+  --cc-answer-fill: 0.08;
+  --cc-bubble-radius: 17px;
+  --cc-mine-fill: 0.8;
+  --cc-chip-radius: 13px;
+  --cc-input-pad: 5px;
+  --cc-pop-ms: 620ms;
+  --cc-pop-ease: linear(0.000, 0.027, 0.093, 0.180, 0.276, 0.373, 0.466, 0.551, 0.627, 0.694, 0.752, 0.800, 0.841, 0.875, 0.902, 0.924, 0.942, 0.956, 0.967, 0.976, 0.983, 0.988, 0.991, 0.994, 0.996, 0.998, 0.999, 1.000, 1.000, 1.000, 1.001, 1.001, 1.001, 1.001, 1.001, 1.001, 1.000, 1.000, 1.000, 1.000, 1.000);
+  --cc-pulse: 5px;
+  --cc-accent: hsl(var(--cc-accent-h) var(--cc-accent-s) var(--cc-accent-l));
+}
+
+/* The call panel: tinted graphite glass, a column at the edge of the screen. */
 .tracker-panel {
   position: relative;
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: rgba(24, 24, 26, 0.94);
+  background: hsl(var(--cc-hue) var(--cc-tint) var(--cc-light) / var(--cc-glass));
   color: #fff;
-  border-radius: 12px;
+  border-radius: var(--cc-radius);
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--cc-size);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
 /* The resize corner, bottom right: two short diagonal strokes, the usual sign for "drag me". */
 .tracker-grip {
   position: absolute;
-  right: 0;
-  bottom: 0;
+  /* Inside the round corner, so the corner never clips it. */
+  right: calc(var(--cc-radius) * 0.22);
+  bottom: calc(var(--cc-radius) * 0.22);
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
@@ -929,12 +958,26 @@ textarea {
 }
 
 .tracker-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 8px 8px 12px;
+  padding: calc(var(--cc-pad) * 0.7) calc(var(--cc-pad) * 0.7) calc(var(--cc-pad) * 0.7) var(--cc-pad);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   cursor: grab;
+}
+
+/* The seam under the title: the accent fading out to the right, the panel's one flourish. */
+.tracker-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--cc-accent), hsl(calc(var(--cc-accent-h) + 60) var(--cc-accent-s) var(--cc-accent-l)) 45%, transparent 90%);
+  opacity: var(--cc-seam);
+  pointer-events: none;
 }
 
 .tracker-dot {
@@ -947,12 +990,26 @@ textarea {
 
 .tracker-dot.on {
   background: rgb(242, 59, 59);
+  animation: cc-pulse 2.4s ease-out infinite;
+}
+
+@keyframes cc-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(242, 59, 59, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 var(--cc-pulse) rgba(242, 59, 59, 0);
+  }
 }
 
 .tracker-title {
   flex: 1;
   min-width: 0;
+  font-family: var(--cc-title-font);
   font-weight: 600;
+  font-size: calc(var(--cc-size) + 0.5px);
+  letter-spacing: 0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -962,7 +1019,7 @@ textarea {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   border: none;
-  font-size: 11.5px;
+  font-size: calc(var(--cc-size) - 1.5px);
 }
 
 .tracker-head button:hover:not(:disabled) {
@@ -1162,35 +1219,59 @@ button.sides:hover:not(:disabled) {
 .chat-body {
   flex: 1;
   overflow-y: auto;
-  padding: 10px 10px 6px;
+  padding: var(--cc-pad) var(--cc-pad) calc(var(--cc-pad) * 0.5);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(var(--cc-pad) * 0.7);
 }
 
 .chat-empty {
-  color: rgba(255, 255, 255, 0.55);
-  line-height: 1.45;
+  color: rgba(255, 255, 255, var(--cc-soft));
+  line-height: var(--cc-leading);
   padding: 6px 2px;
 }
 
 .chat-msg {
-  max-width: 88%;
-  padding: 7px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.09);
-  line-height: 1.45;
-  margin-bottom: 8px;
+  max-width: 90%;
+  width: fit-content;
+  padding: calc(var(--cc-pad) * 0.6) calc(var(--cc-pad) * 0.85);
+  border-radius: var(--cc-bubble-radius);
+  background: rgba(255, 255, 255, var(--cc-answer-fill));
+  line-height: var(--cc-leading);
+  margin-bottom: calc(var(--cc-pad) * 0.7);
   overflow-wrap: anywhere;
+  transform-origin: 0 100%;
+  animation: cc-pop var(--cc-pop-ms) var(--cc-pop-ease) both;
 }
 
 .chat-msg.mine {
   margin-left: auto;
-  background: rgba(10, 132, 255, 0.85);
+  background: hsl(var(--cc-accent-h) var(--cc-accent-s) calc(var(--cc-accent-l) - 12%) / var(--cc-mine-fill));
+  border-bottom-right-radius: calc(var(--cc-bubble-radius) * 0.35);
+  transform-origin: 100% 100%;
+}
+
+/* A message arrives: it grows the last little way into place, on a spring. */
+@keyframes cc-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-msg,
+  .tracker-dot.on {
+    animation: none;
+  }
 }
 
 .chat-msg.thinking {
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, var(--cc-soft));
   font-style: italic;
 }
 
@@ -1199,39 +1280,50 @@ button.sides:hover:not(:disabled) {
   margin: 0 0 4px;
 }
 
+.chat-msg p:last-child,
+.chat-msg ul:last-child {
+  margin-bottom: 0;
+}
+
 .chat-msg ul {
   padding-left: 16px;
 }
 
 .chat-msg h3,
 .chat-msg h4 {
-  font-size: 12.5px;
+  font-size: var(--cc-size);
   margin: 4px 0;
 }
 
 .chat-error {
   color: #ffb4a8;
-  font-size: 12px;
+  font-size: calc(var(--cc-size) - 1px);
 }
 
 .chat-quick {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px 10px 0;
+  padding: 6px var(--cc-pad) 0;
 }
 
 .chat-quick button {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
   color: #fff;
-  border: none;
-  border-radius: 12px;
-  font-size: 11.5px;
-  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--cc-chip-radius);
+  font-size: calc(var(--cc-size) - 1.5px);
+  padding: 4px 10px;
+  transition: background 120ms, border-color 120ms, transform 120ms;
 }
 
 .chat-quick button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.22);
+  background: hsl(var(--cc-accent-h) var(--cc-accent-s) var(--cc-accent-l) / 0.22);
+  border-color: hsl(var(--cc-accent-h) var(--cc-accent-s) var(--cc-accent-l) / 0.6);
+}
+
+.chat-quick button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .chat-quick button:disabled {
@@ -1239,28 +1331,36 @@ button.sides:hover:not(:disabled) {
 }
 
 .chat-input {
-  padding: 8px 10px 14px;
+  padding: calc(var(--cc-pad) * 0.7) var(--cc-pad) calc(var(--cc-pad) + 2px);
 }
 
 .chat-input input {
   width: 100%;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 9px;
-  padding: 7px 10px;
-  font-size: 12.5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: calc(var(--cc-chip-radius) + 1px);
+  padding: var(--cc-input-pad) calc(var(--cc-input-pad) + 4px);
+  font-size: var(--cc-size);
+  outline: none;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+
+.chat-input input:focus {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px hsl(var(--cc-accent-h) var(--cc-accent-s) var(--cc-accent-l) / 0.25);
 }
 
 .chat-input input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, calc(var(--cc-soft) * 0.75));
 }
 
+/* Also under answers in the note's Chat tab, where the panel's tokens are not set. */
 .chat-by {
   margin-top: 6px;
-  font-size: 11px;
-  opacity: 0.55;
+  font-size: calc(var(--cc-size, 13px) - 2px);
+  opacity: var(--cc-soft, 0.55);
 }
 
 .note-chat-turn {
