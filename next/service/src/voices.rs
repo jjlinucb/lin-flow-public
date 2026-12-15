@@ -92,21 +92,48 @@ fn key(start: f64, end: f64) -> (i64, i64) {
     ((start * 1000.0).round() as i64, (end * 1000.0).round() as i64)
 }
 
+/// The call audio from the first of `fresh` lines to the last, and the second it starts at: a
+/// live pass has only a couple of minutes of new lines, and the whole file is 2 MB a minute.
+fn audio_for(path: &std::path::Path, fresh: &[linflow_core::notes::TranscriptSegment]) -> Result<(Vec<f32>, f64), String> {
+    let info = linflow_core::wav::info(path).ok_or("the call audio: not a WAV")?;
+    if info.bits != 16 || info.channels != 1 {
+        return Err("the call audio: not 16-bit mono".into());
+    }
+    let rate = info.sample_rate as f64;
+    let from = fresh.iter().map(|s| s.start).fold(f64::INFINITY, f64::min).max(0.0);
+    let to = fresh.iter().map(|s| s.end).fold(0.0, f64::max);
+    if to <= from {
+        return Ok((Vec::new(), 0.0));
+    }
+    let first = (from * rate) as u64;
+    let frames = info.file_size.saturating_sub(info.data_offset) / 2;
+    let count = (((to * rate).ceil() as u64).min(frames)).saturating_sub(first) as usize;
+    let audio = linflow_core::wav::read_pcm16_range(path, &info, first, count).map_err(|e| format!("the call audio: {e}"))?;
+    Ok((audio, first as f64 / rate))
+}
+
+/// One pass at a time, so a live pass that is slow to end can never save over the last one.
+static PASS: Mutex<()> = Mutex::new(());
+
 /// One pass over a note: groups its Others lines by voice, names them, and saves `voices.json`.
-/// `last` is the pass after the whole-file transcript, the only one the voiceprints learn from.
-pub fn run(ctx: &Context, id: &str, last: bool, budget: Duration, cache: &mut Cache) -> Result<NoteVoices, String> {
+/// `last` is the pass after the whole-file transcript, the only one the voiceprints learn from,
+/// and only the first time for a note. `wanted` is asked before a live pass saves: once the
+/// recording has stopped its result is dropped, since the last pass is the one that counts.
+pub fn run(ctx: &Context, id: &str, last: bool, budget: Duration, cache: &mut Cache, wanted: &(dyn Fn() -> bool + Sync)) -> Result<NoteVoices, String> {
     if !ctx.settings().voice_id {
         return Err("voice ID is off".into());
     }
-    let started = Instant::now();
     let m = speaker_model()?;
+    let _one = PASS.lock().unwrap_or_else(|e| e.into_inner());
+    let started = Instant::now();
     let segments = ctx.notes.transcript(id);
-    let audio = linflow_core::wav::read_pcm16(&ctx.notes.folder(id).join("audio-system.wav")).map_err(|e| format!("the call audio: {e}"))?;
     let fresh: Vec<_> = segments.iter().filter(|s| !cache.contains_key(&key(s.start, s.end))).cloned().collect();
+    let (audio, from) = audio_for(&ctx.notes.folder(id).join("audio-system.wav"), &fresh)?;
     let deadline = started + budget;
-    for l in voices::lines_of(&fresh, &audio, &m, &|| Instant::now() < deadline) {
+    for l in voices::lines_of(&fresh, &audio, from, &m, &|| Instant::now() < deadline && (last || wanted())) {
         cache.insert(key(l.start, l.end), l.vector);
     }
+    drop(audio);
     let lines: Vec<Line> = segments.iter().filter_map(|s| Some(Line { start: s.start, end: s.end, vector: cache.get(&key(s.start, s.end))?.clone() })).collect();
     let glances = ctx.notes.glances(id);
     let note = ctx.notes.load(id);
@@ -116,11 +143,17 @@ pub fn run(ctx: &Context, id: &str, last: bool, budget: Duration, cache: &mut Ca
     let prints = library();
     let mut placed = voices::place(&lines, &glances, &people, &prints, model::MODEL_NAME);
     // Names John gave voices in this note before stay given, over the window's and voiceprints'.
-    if let Some(before) = ctx.notes.voices(id) {
-        voices::keep_johns(&mut placed, &before);
+    let before = ctx.notes.voices(id);
+    if let Some(before) = &before {
+        voices::keep_johns(&mut placed, before);
     }
+    if !last && !wanted() {
+        return Err("the recording stopped; the last pass names the voices".into());
+    }
+    let learned_before = before.is_some_and(|b| b.learned);
+    placed.learned = last || learned_before;
     ctx.notes.save_voices(id, &placed).map_err(|e| e.to_string())?;
-    if last {
+    if last && !learned_before {
         save_library(&voices::learn(&prints, &placed, &chrono::Local::now().format("%Y-%m-%d").to_string()));
     }
     let named = placed.voices.iter().filter(|v| v.name.is_some()).count();
@@ -146,7 +179,9 @@ pub fn renamed(ctx: &Context, id: &str, from: &str, to: &str) {
     }
     voices::rename(&mut nv, from, to);
     let prints = library();
-    let learned = voices::learn(&prints, &nv, &chrono::Local::now().format("%Y-%m-%d").to_string());
+    // Only the voices John named now: the rest taught the voiceprints after the call.
+    let only = NoteVoices { voices: which.iter().map(|v| nv.voices[*v].clone()).collect(), lines: Vec::new(), ..nv.clone() };
+    let learned = voices::learn(&prints, &only, &chrono::Local::now().format("%Y-%m-%d").to_string());
     for v in which {
         nv.voices[v].how = Some("john".into());
     }
@@ -173,6 +208,26 @@ mod tests {
         assert!(super::speaker_model_if_ready().is_none());
         assert!(t.elapsed() < std::time::Duration::from_millis(500));
         assert!(!super::model_path().exists() && !super::model_path().with_extension("onnx.part").exists(), "nothing was downloaded");
+    }
+
+    /// A live pass reads only the audio its new lines need, and says where that audio starts.
+    #[test]
+    fn a_pass_reads_only_the_audio_of_its_new_lines() {
+        let dir = std::env::temp_dir().join(format!("linflow-voices-audio-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("audio-system.wav");
+        // 10 s at 16 kHz, each sample its own second (as a level), so the part read can be told.
+        let samples: Vec<f32> = (0..160_000).map(|i| (i / 16_000) as f32 / 100.0).collect();
+        linflow_core::wav::write(&path, &samples, 16_000).unwrap();
+        let seg = |s: f64, e: f64| linflow_core::notes::TranscriptSegment::new(s, e, "Others", "words");
+        let (audio, from) = super::audio_for(&path, &[seg(4.0, 5.5), seg(6.0, 8.0)]).unwrap();
+        assert_eq!(from, 4.0);
+        assert_eq!(audio.len(), 4 * 16_000, "seconds 4 to 8 only");
+        assert!((audio[0] - 0.04).abs() < 0.001 && (audio[audio.len() - 1] - 0.07).abs() < 0.001);
+        // Lines past the end of the file so far read what there is; no new lines read nothing.
+        assert_eq!(super::audio_for(&path, &[seg(9.0, 12.0)]).unwrap().0.len(), 16_000);
+        assert!(super::audio_for(&path, &[]).unwrap().0.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Fetches the real model into the data folder and checks it: run with LINFLOW_NET_TESTS=1

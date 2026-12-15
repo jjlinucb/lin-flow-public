@@ -53,6 +53,13 @@ pub const PRINT_UNMUTED_SHARE: f64 = 0.6;
 pub const LABEL_SECONDS: f64 = 15.0;
 /// The least talk a voice needs, in seconds, before its name is learned into the library.
 pub const LEARN_SECONDS: f64 = 20.0;
+/// A short unnamed voice this much like a named one is that person: a few seconds of talk make a
+/// rough voice, so one person's short lines scatter into voices of their own (a one-on-one on
+/// 2026-12-15 came out as 21 voices, 20 of them a line or two of the same person).
+pub const STRAY_VOICE: f32 = 0.4;
+/// A stray is told from a voice of its own by having less talk than this.
+pub const STRAY_SECONDS: f64 = LABEL_SECONDS;
+
 /// How many seconds of talk a voiceprint stands for at most, so newer calls still move it.
 const PRINT_SECONDS_CAP: f64 = 600.0;
 
@@ -64,7 +71,8 @@ pub struct Voice {
     pub seconds: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// How the name was found: "window" or "voiceprint".
+    /// How the name was found: "window", "voiceprint", "john" (he gave it), or "near" (a short
+    /// voice that sounds like a named one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub how: Option<String>,
 }
@@ -76,6 +84,9 @@ pub struct NoteVoices {
     pub voices: Vec<Voice>,
     /// (start, end, index into `voices`).
     pub lines: Vec<(f64, f64, usize)>,
+    /// The voiceprints have learned from this note, so a later pass over it teaches nothing more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub learned: bool,
 }
 
 impl NoteVoices {
@@ -300,13 +311,31 @@ pub fn place(lines: &[Line], glances: &[Glance], people: &[String], prints: &[Pr
             }
         }
     }
+    // 4. Strays: a short unnamed voice takes the name of the named voice it sounds like, when it
+    //    is clearly nearer that one than any other person's and that person was not muted.
+    let named: Vec<usize> = (0..voices.len()).filter(|v| voices[*v].name.is_some()).collect();
+    for v in 0..voices.len() {
+        if voices[v].name.is_some() || voices[v].seconds >= STRAY_SECONDS {
+            continue;
+        }
+        let mut near: Vec<(f32, usize)> = named.iter().map(|u| (cosine(&voices[v].vector, &voices[*u].vector), *u)).collect();
+        near.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let Some((best, u)) = near.first().copied() else { continue };
+        let name = voices[u].name.clone().unwrap_or_default();
+        let next = near.iter().find(|(_, w)| !voices[*w].name.as_deref().is_some_and(|n| same_person(n, &name))).map_or(-1.0, |n| n.0);
+        if best >= STRAY_VOICE && best - next >= PRINT_MARGIN && share(v, &name).is_none_or(|s| s >= PRINT_UNMUTED_SHARE) {
+            voices[v].name = Some(name);
+            voices[v].how = Some("near".into());
+        }
+    }
     let lines_out = lines.iter().zip(&group_of).map(|(l, g)| (l.start, l.end, *g)).collect();
-    NoteVoices { model: model.to_string(), voices, lines: lines_out }
+    NoteVoices { model: model.to_string(), voices, lines: lines_out, learned: false }
 }
 
 /// The voice of every Others line long enough to have one, from the call's 16 kHz audio.
-/// `keep_going` is asked between lines, so a long note can be given up on.
-pub fn lines_of(segments: &[TranscriptSegment], call_audio: &[f32], model: &crate::voice::SpeakerModel, keep_going: &(dyn Fn() -> bool + Sync)) -> Vec<Line> {
+/// `call_audio` starts `from` seconds into the call, so a live pass can read only the part with
+/// its new lines. `keep_going` is asked between lines, so a long note can be given up on.
+pub fn lines_of(segments: &[TranscriptSegment], call_audio: &[f32], from: f64, model: &crate::voice::SpeakerModel, keep_going: &(dyn Fn() -> bool + Sync)) -> Vec<Line> {
     let rate = crate::voice::SAMPLE_RATE as f64;
     let todo: Vec<&TranscriptSegment> = segments.iter().filter(|s| s.speaker == super::OTHERS && s.end - s.start >= crate::voice::MIN_SECONDS).collect();
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
@@ -321,7 +350,8 @@ pub fn lines_of(segments: &[TranscriptSegment], call_audio: &[f32], model: &crat
                         if !keep_going() {
                             break;
                         }
-                        let (a, b) = (((s.start * rate) as usize).min(call_audio.len()), ((s.end * rate) as usize).min(call_audio.len()));
+                        let at = |t: f64| (((t - from).max(0.0) * rate) as usize).min(call_audio.len());
+                        let (a, b) = (at(s.start), at(s.end));
                         if let Some(vector) = model.embed(&call_audio[a..b]) {
                             mine.push(Line { start: s.start, end: s.end, vector });
                         }
@@ -480,16 +510,16 @@ mod tests {
     #[test]
     fn a_name_john_gave_beats_the_window_on_the_next_pass() {
         let voice = |angle: f32, name: Option<&str>, how: Option<&str>| Voice { vector: v(angle), seconds: 30.0, name: name.map(String::from), how: how.map(String::from) };
-        let before = NoteVoices { model: "m".into(), voices: vec![voice(0.0, Some("Ana Ruiz"), Some("john")), voice(1.5, Some("Sam Roe"), Some("window"))], lines: vec![] };
+        let before = NoteVoices { model: "m".into(), voices: vec![voice(0.0, Some("Ana Ruiz"), Some("john")), voice(1.5, Some("Sam Roe"), Some("window"))], lines: vec![], learned: false };
         // The new pass: the window wrongly calls the first voice Pat Lee, and a different-sounding
         // voice is called Ana Ruiz.
-        let mut placed = NoteVoices { model: "m".into(), voices: vec![voice(0.05, Some("Pat Lee"), Some("window")), voice(1.5, Some("Ana Ruiz"), Some("voiceprint")), voice(3.0, None, None)], lines: vec![] };
+        let mut placed = NoteVoices { model: "m".into(), voices: vec![voice(0.05, Some("Pat Lee"), Some("window")), voice(1.5, Some("Ana Ruiz"), Some("voiceprint")), voice(3.0, None, None)], lines: vec![], learned: false };
         keep_johns(&mut placed, &before);
         assert_eq!((placed.voices[0].name.as_deref(), placed.voices[0].how.as_deref()), (Some("Ana Ruiz"), Some("john")));
         assert_eq!(placed.voices[1].name, None, "two different voices never share John's name");
         assert_eq!(placed.voices[2].name, None);
         // A voice that sounds like nobody John named keeps what it had.
-        let mut other = NoteVoices { model: "m".into(), voices: vec![voice(3.0, Some("Pat Lee"), Some("window"))], lines: vec![] };
+        let mut other = NoteVoices { model: "m".into(), voices: vec![voice(3.0, Some("Pat Lee"), Some("window"))], lines: vec![], learned: false };
         keep_johns(&mut other, &before);
         assert_eq!(other.voices[0].name.as_deref(), Some("Pat Lee"));
     }
@@ -566,6 +596,40 @@ mod tests {
     }
 
     #[test]
+    fn a_short_stray_voice_takes_the_name_of_the_voice_it_sounds_like() {
+        let print = |name: &str, angle: f32| Print { name: name.into(), vector: v(angle), seconds: 60.0, model: "m".into(), updated: "".into() };
+        let both = |t: f64| glance(t, &["Pat Lee", "Sam Roe"]);
+        // Pat talks for 30 s; a 3 s line sounds roughly like Pat (0.45 alike), too rough to group.
+        let lines = vec![line(0.0, 30.0, 0.0), line(40.0, 43.0, 1.1)];
+        // Only Pat is unmuted, as in a one-on-one: the window has nobody else to offer.
+        let glances = vec![glance(1.0, &["Pat Lee"]), glance(41.0, &["Pat Lee"])];
+        let out = place(&lines, &glances, &people(), &[print("Pat Lee", 0.0)], "m");
+        assert_eq!(out.voices.len(), 2, "still two voices");
+        assert_eq!(out.name_of(40.0, 43.0), Some("Pat Lee"));
+        assert_eq!(out.voices[out.voice_at(40.0, 43.0).unwrap()].how.as_deref(), Some("near"));
+        assert_eq!(learn(&[], &out, "d").len(), 0, "a stray teaches the voiceprints nothing");
+        // As near Sam as Pat: it could be either, so it stays unnamed.
+        let three = vec![line(0.0, 30.0, 0.0), line(40.0, 43.0, 1.1), line(50.0, 80.0, 2.2)];
+        let between3 = place(&three, &[both(1.0), both(41.0), both(51.0)], &people(), &[print("Pat Lee", 0.0), print("Sam Roe", 2.2)], "m");
+        assert_eq!(between3.name_of(40.0, 43.0), None);
+        // Pat was muted while it spoke: not Pat.
+        let muted = place(&lines, &[both(1.0), glance(41.0, &["Sam Roe", "Ana Ruiz"])], &people(), &[print("Pat Lee", 0.0)], "m");
+        assert_eq!(muted.name_of(40.0, 43.0), None);
+        // A voice with enough talk to be someone is never folded in.
+        let long = vec![line(0.0, 30.0, 0.0), line(40.0, 60.0, 1.1)];
+        assert_eq!(place(&long, &glances, &people(), &[print("Pat Lee", 0.0)], "m").name_of(40.0, 60.0), None);
+    }
+
+    #[test]
+    fn a_note_the_voiceprints_learned_from_says_so_and_old_files_still_load() {
+        let old: NoteVoices = serde_json::from_str(r#"{"model":"m","voices":[],"lines":[]}"#).unwrap();
+        assert!(!old.learned);
+        assert!(!serde_json::to_string(&old).unwrap().contains("learned"));
+        let after = NoteVoices { learned: true, ..old };
+        assert!(serde_json::from_str::<NoteVoices>(&serde_json::to_string(&after).unwrap()).unwrap().learned);
+    }
+
+    #[test]
     fn two_different_voices_never_share_a_name() {
         // Both voices fit only Pat by the window; they sound nothing alike, so only the one with
         // more talk keeps the name.
@@ -587,6 +651,7 @@ mod tests {
                 Voice { vector: v(2.0), seconds: 5.0, name: Some("Ana Ruiz".into()), how: Some("window".into()) },
             ],
             lines: vec![],
+            learned: false,
         };
         let lib = learn(&[], &voices, "2026-12-10");
         assert_eq!(lib.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Pat Lee"]);
@@ -598,7 +663,7 @@ mod tests {
     #[test]
     fn unnamed_lines_fall_back_on_the_window_and_you_stays_you() {
         let segs = vec![TranscriptSegment::new(0.0, 4.0, "Others", "Hello."), TranscriptSegment::new(5.0, 6.0, "You", "Hi."), TranscriptSegment::new(10.0, 11.0, "Others", "Short.")];
-        let voices = NoteVoices { model: "m".into(), voices: vec![Voice { vector: v(0.0), seconds: 4.0, name: Some("Pat Lee".into()), how: None }], lines: vec![(0.0, 4.0, 0)] };
+        let voices = NoteVoices { model: "m".into(), voices: vec![Voice { vector: v(0.0), seconds: 4.0, name: Some("Pat Lee".into()), how: None }], lines: vec![(0.0, 4.0, 0)], learned: false };
         let glances = vec![glance(10.0, &["Sam Roe"])];
         let named: Vec<String> = name_others(&segs, Some(&voices), &glances).into_iter().map(|s| s.speaker).collect();
         assert_eq!(named, ["Pat Lee", "You", "Sam Roe"]);
@@ -614,6 +679,7 @@ mod tests {
                 Voice { vector: v(2.0), seconds: 20.0, name: None, how: None },
             ],
             lines: vec![(50.0, 80.0, 0), (10.0, 15.0, 1), (20.0, 40.0, 2)],
+            learned: false,
         };
         assert_eq!(nv.label_of(20.0, 40.0).as_deref(), Some("Voice 1"));
         assert_eq!(nv.label_of(50.0, 80.0).as_deref(), Some("Voice 2"));

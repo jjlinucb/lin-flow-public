@@ -191,7 +191,7 @@ impl NoteWork {
                     self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
                     if self.ctx.settings().voice_id {
                         let pass = |ctx: &Context, id: &str| {
-                            if let Err(why) = crate::voices::run(ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new()) {
+                            if let Err(why) = crate::voices::run(ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new(), &|| true) {
                                 log::warn!("voices: {why}; the lines keep the names the call window gave");
                             }
                             ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });

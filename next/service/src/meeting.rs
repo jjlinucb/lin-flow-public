@@ -828,20 +828,27 @@ fn glance_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>, started: In
     log::info!("speakers: {saved} looks at the call window saved");
 }
 
+/// How many times one call tries to get the speaker model before it gives up on live names.
+const MODEL_TRIES: usize = 4;
+
 fn voices_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
     let mut cache = crate::voices::Cache::new();
     let mut last = Instant::now();
+    let mut model_failures = 0;
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_secs(5));
         if last.elapsed() < crate::voices::LIVE_EVERY || stop.load(Ordering::Relaxed) {
             continue;
         }
         last = Instant::now();
-        match crate::voices::run(&ctx, &id, false, crate::voices::LIVE_BUDGET, &mut cache) {
+        match crate::voices::run(&ctx, &id, false, crate::voices::LIVE_BUDGET, &mut cache, &|| !stop.load(Ordering::Relaxed)) {
             Ok(_) => ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.clone() } }),
             Err(why) => {
                 log::info!("voices: not this time: {why}");
-                if why.contains("off") || why.contains("speaker model") {
+                // A download that failed once is tried again on the next passes: one dropped
+                // connection should not cost the whole call its names.
+                model_failures += usize::from(why.contains("speaker model"));
+                if why.contains("off") || model_failures >= MODEL_TRIES {
                     return;
                 }
             }

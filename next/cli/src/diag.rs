@@ -607,7 +607,7 @@ pub fn voices_test(args: &[String]) {
     let audio = wav::read_pcm16(&dir.join("audio-system.wav")).unwrap_or_else(|e| { eprintln!("{e}"); std::process::exit(1) });
     let prints: Vec<voices::Print> = args.get(3).and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let loaded = t0.elapsed();
-    let lines = voices::lines_of(&segments, &audio, &model, &|| true);
+    let lines = voices::lines_of(&segments, &audio, 0.0, &model, &|| true);
     let embedded = t0.elapsed() - loaded;
     let me = glances.iter().find_map(|g| g.me.clone());
     let people = voices::people_on_call(&glances, &invited, me.as_deref());
@@ -671,14 +671,19 @@ pub fn voices_run(args: &[String]) {
         let me = glances.iter().find_map(|g| g.me.clone());
         let people = voices::people_on_call(&glances, &invited, me.as_deref());
         let prints: Vec<voices::Print> = std::fs::read_to_string(&library_path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let lines = voices::lines_of(&segments, &audio, &model, &|| true);
-        let placed = voices::place(&lines, &glances, &people, &prints, vm::MODEL_NAME);
+        let lines = voices::lines_of(&segments, &audio, 0.0, &model, &|| true);
+        let mut placed = voices::place(&lines, &glances, &people, &prints, vm::MODEL_NAME);
+        // As the app does it: the voiceprints learn from a note once, however often it is run.
+        let learned_before = store.voices(id).is_some_and(|b| b.learned);
+        placed.learned = true;
         if let Err(e) = store.save_voices(id, &placed) {
             eprintln!("{id}: {e}");
             continue;
         }
-        let learned = voices::learn(&prints, &placed, &today);
-        let _ = linflow_core::fsutil::write_atomic(&library_path, serde_json::to_string(&learned).unwrap_or_default().as_bytes());
+        let learned = if learned_before { prints.clone() } else { voices::learn(&prints, &placed, &today) };
+        if !learned_before {
+            let _ = linflow_core::fsutil::write_atomic(&library_path, serde_json::to_string(&learned).unwrap_or_default().as_bytes());
+        }
         let named: Vec<String> = placed.voices.iter().filter_map(|v| v.name.as_ref().map(|n| format!("{n} ({})", v.how.as_deref().unwrap_or("")))).collect();
         let lines_named = placed.lines.iter().filter(|l| placed.voices[l.2].name.is_some()).count();
         println!(
