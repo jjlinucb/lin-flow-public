@@ -6,6 +6,8 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+type Kind = "chat" | "main" | "pill";
+
 /** `root` puts the token on the page's root, where the color tokens are worked out. */
 type Control =
   | { key: string; label: string; group: string; min: number; max: number; step: number; unit: string; start: number; before: number; root?: boolean }
@@ -19,15 +21,15 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 /** The whole app's look: the same controls in every jig, and one value each in styles.css, so the
  *  windows cannot drift apart (John, 2026-12-15: "the overall screen needs to be consistent").
  *  Only what the look was `before` differs by window. */
-const shared = (kind: "chat" | "main"): Control[] => {
-  const b = kind === "chat" ? { ah: 211, al: 64, th: 240, ts: 4, soft: 0.55, glass: 0.94 } : { ah: 211, al: 50, th: 240, ts: 0, soft: 0.2, glass: 0.94 };
+const shared = (kind: Kind): Control[] => {
+  const b = kind === "main" ? { ah: 211, al: 50, th: 240, ts: 0, soft: 0.2, glass: 0.94 } : { ah: 211, al: 64, th: 240, ts: 4, soft: 0.55, glass: kind === "pill" ? 0.92 : 0.94 };
   return [
     { group: "Whole app", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: b.ah, root: true },
     { group: "Whole app", key: "--accent-l", label: "Accent brightness", min: 30, max: 70, step: 1, unit: "%", start: 35, before: b.al, root: true },
     { group: "Whole app", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
     { group: "Whole app", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
-    { group: "Whole app", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 0.98, before: b.soft, root: true },
-    { group: "Whole app", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.85, before: b.glass, root: true },
+    { group: "Whole app", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
+    { group: "Whole app", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.84, before: b.glass, root: true },
     { group: "Whole app", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
   ];
 };
@@ -53,6 +55,14 @@ const MAIN: Control[] = [
   { group: "Size", key: "--room", label: "Room around things", min: 0.3, max: 1.8, step: 0.05, unit: "", start: 0.6, before: 1 },
   { group: "Size", key: "--round", label: "Corners", min: 0, max: 12, step: 0.1, unit: "", start: 7, before: 1 },
   { group: "Surfaces", key: "--line-l", label: "Lines and chips (lower is stronger)", min: 65, max: 96, step: 0.5, unit: "%", start: 78, before: 90, root: true },
+];
+/** The pill. Its window is 40 points tall, so the pill can be at most 34. */
+const PILL: Control[] = [
+  { group: "Pill", key: "--pill-h", label: "Pill height", min: 22, max: 34, step: 1, unit: "px", start: 27, before: 34 },
+  { group: "Pill", key: "--pill-text", label: "Text size", min: 10, max: 15, step: 0.5, unit: "px", start: 14, before: 13.5 },
+  { group: "Pill", key: "--pill-round", label: "Roundness", min: 0, max: 1, step: 0.05, unit: "", start: 1, before: 1 },
+  { group: "Pill", key: "--pill-gap", label: "Gap between parts", min: 2, max: 12, step: 1, unit: "px", start: 5, before: 7 },
+  { group: "Pill", key: "--pill-button-l", label: "Button brightness", min: 15, max: 50, step: 1, unit: "%", start: 23, before: 30 },
 ];
 const MAIN_BEFORE_ONLY: Record<string, string> = { "--accent-s": "100%" };
 
@@ -87,8 +97,8 @@ const easing = (damping: number) =>
 
 
 
-function Jig({ kind }: { kind: "chat" | "main" }) {
-  const CONTROLS = [...shared(kind), ...(kind === "chat" ? CHAT : MAIN)];
+function Jig({ kind }: { kind: Kind }) {
+  const CONTROLS = [...shared(kind), ...(kind === "chat" ? CHAT : kind === "main" ? MAIN : PILL)];
   const chat = kind === "chat";
   const [values, setValues] = useState<Record<string, number | string>>(() => Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));
   const [damping, setDamping] = useState(SPRING.damping.start);
@@ -100,7 +110,7 @@ function Jig({ kind }: { kind: "chat" | "main" }) {
     try {
       return JSON.parse(localStorage.getItem(`jig-position-${kind}`) ?? "") as { x: number; y: number };
     } catch {
-      return { x: kind === "chat" ? 16 : Math.max(16, window.innerWidth - 350), y: 16 };
+      return { x: kind === "main" ? Math.max(16, window.innerWidth - 350) : 16, y: 16 };
     }
   });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -171,7 +181,7 @@ function Jig({ kind }: { kind: "chat" | "main" }) {
           localStorage.setItem(`jig-position-${kind}`, JSON.stringify(pos));
         }}
       >
-        <b>{chat ? "Call chat jig" : "Main window jig"}</b>
+        <b>{chat ? "Call chat jig" : kind === "main" ? "Main window jig" : "Pill jig"}</b>
         <span class="jig-count">{changed.length} changed</span>
         <button onClick={() => setOpen(!open)}>{open ? "Fold" : "Open"}</button>
       </div>
@@ -276,16 +286,16 @@ const CSS = `
 .jig-curve line { stroke: #c5c8d2; stroke-width: .6; stroke-dasharray: 2 2; }
 .jig-send { margin-top: 12px; }
 body.jig-stage { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(135deg, #8fa3c8, #e8e4dc 45%, #c9b8d8) !important; }
-.jig-stage #root { width: 320px; height: 460px; resize: both; overflow: hidden; border-radius: var(--cc-radius); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.jig-stage.tracker #root { width: 320px; height: 460px; resize: both; overflow: hidden; border-radius: var(--cc-radius); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .jig-stage .tracker-panel { height: 100%; }
 `;
 
 /** Puts the panel on a stage the size of its window, with something behind it for the glass. */
-export function startJig(kind: "chat" | "main") {
+export function startJig(kind: Kind) {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
-  if (kind === "chat") document.body.classList.add("jig-stage");
+  if (kind !== "main") document.body.classList.add("jig-stage");
   const host = document.createElement("div");
   document.body.append(host);
   render(<Jig kind={kind} />, host);
