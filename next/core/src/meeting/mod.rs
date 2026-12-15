@@ -10,9 +10,11 @@ pub mod live;
 pub mod merge;
 pub mod regions;
 pub mod running;
+pub mod speakers;
 pub mod summary;
 pub mod title;
 pub mod tracker;
+pub mod voices;
 
 /// A speech engine as the notetaker sees it: 16 kHz mono in, text out.
 pub trait Recognizer {

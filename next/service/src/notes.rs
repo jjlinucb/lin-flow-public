@@ -56,6 +56,12 @@ pub fn free_local_model(ctx: &Context) {
 }
 
 /// The model for summaries, recaps and questions.
+/// How the call chat names Claude when it answers.
+pub const CLAUDE_LABEL: &str = "Claude Opus 5.5";
+/// How much of the newest transcript Claude is sent with a question: about the last 10 minutes
+/// of talk. What came before reaches it as the running notes.
+pub const CLAUDE_TRANSCRIPT_CHARACTERS: usize = 16_000;
+
 pub fn summary_model(ctx: &Context) -> Result<Box<dyn NoteModel + Send>, String> {
     local_model(ctx).map(|m| Box::new(m) as Box<dyn NoteModel + Send>).map_err(|why| format!("No model to write notes with: {}", lower_first(&why)))
 }
@@ -160,7 +166,15 @@ impl NoteWork {
         let me = self.clone();
         let note_id = id.to_string();
         let mut progress = move |p: &str| me.status(&note_id, Some(format!("From the recording: {p}")));
-        match linflow_core::meeting::regions::transcribe_note(&self.ctx.notes, id, &mut rec, &cleaner, &mut progress) {
+        // With voice ID on, a line two people share is cut where the voice changes, when the
+        // speaker model is at hand: the transcript never waits for it to download.
+        let voice_model = if settings.voice_id { crate::voices::speaker_model_if_ready() } else { None };
+        if settings.voice_id && voice_model.is_none() {
+            log::warn!("voices: the speaker model is not ready; lines are not cut where the voice changes");
+        }
+        let differ = voice_model.as_deref().map(linflow_core::meeting::voices::differ);
+        let differ = differ.as_ref().map(|d| d as linflow_core::meeting::regions::Differ);
+        match linflow_core::meeting::regions::transcribe_note(&self.ctx.notes, id, &mut rec, &cleaner, differ, &mut progress) {
             // Resumed while the pass ran: the live lines since are newer than this, and the pass
             // after the next stop covers all of it.
             Ok(_) if self.ctx.notes.load(id).is_some_and(|n| n.ended_at.is_none()) => {
@@ -175,6 +189,24 @@ impl NoteWork {
                 } else {
                     log::info!("notes: {id} transcribed from audio: {} segments in {:.1} s", segments.len(), started.elapsed().as_secs_f64());
                     self.ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
+                    if self.ctx.settings().voice_id {
+                        let pass = |ctx: &Context, id: &str| {
+                            if let Err(why) = crate::voices::run(ctx, id, true, crate::voices::FINAL_BUDGET, &mut crate::voices::Cache::new(), &|| true) {
+                                log::warn!("voices: {why}; the lines keep the names the call window gave");
+                            }
+                            ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
+                        };
+                        if crate::voices::speaker_model_if_ready().is_some() {
+                            self.status(id, Some("Telling the voices apart…".into()));
+                            pass(&self.ctx, id);
+                        } else {
+                            // The model is still to fetch: the summary goes ahead with the names
+                            // the call window gave, and the voices are placed when it arrives.
+                            log::info!("voices: the speaker model is not ready; placing the voices after it is fetched");
+                            let (ctx, id) = (self.ctx.clone(), id.to_string());
+                            let _ = std::thread::Builder::new().name("linflow.voices.final".into()).spawn(move || pass(&ctx, &id));
+                        }
+                    }
                 }
             }
             Err(e) => {
@@ -191,7 +223,7 @@ impl NoteWork {
     /// The write-up: summary, decisions, action items, open questions. `recap_after` shows the
     /// end-of-call recap once it is written, the proof that both sides were heard.
     pub fn summarize(self: &Arc<Self>, id: &str, recap_after: bool) {
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         if segments.is_empty() {
             if recap_after {
                 self.show_recap(id);
@@ -245,7 +277,7 @@ impl NoteWork {
 
     /// "What did I miss": a few bullets on the last `minutes`, put above the summary.
     pub fn recap(self: &Arc<Self>, id: &str, minutes: f64) {
-        let segments = self.ctx.notes.transcript(id);
+        let segments = self.ctx.notes.transcript_named(id);
         let latest = segments.last().map(|s| s.end).unwrap_or(0.0);
         let recent: Vec<TranscriptSegment> = segments.into_iter().filter(|s| s.end >= latest - minutes * 60.0).collect();
         if recent.is_empty() {
@@ -284,7 +316,8 @@ impl NoteWork {
         let Some(note) = self.ctx.notes.load(id) else { return };
         let segments = self.ctx.notes.transcript(id);
         let summary = self.ctx.notes.summary(id);
-        let sentence = Recap::of(note.duration_seconds, &segments, summary.as_deref()).sentence();
+        let other = note.calendar.as_ref().and_then(|c| c.one_on_one());
+        let sentence = Recap::of(note.duration_seconds, &segments, summary.as_deref()).with_other(other).sentence();
         log::info!("recap: {} {sentence}", note.title);
         self.ctx.emit(Event::Note { event: NoteEvent::Recap { id: id.into(), sentence: sentence.clone() } });
         let mut toast = Toast::new(format!("{} saved", note.title), sentence).seconds(12.0).on_click(ToastAction::OpenNote { id: id.into() });
@@ -294,9 +327,10 @@ impl NoteWork {
         self.ctx.toast(toast);
     }
 
-    /// One question about a note to the local model, with the newest stretch of the transcript
-    /// that fits beside John's notes and the questions before it. The answer is saved with the
-    /// note.
+    /// One question about a note, saved with it. Claude answers through John's Claude Code when
+    /// the setting is on and `claude` is installed, streaming into the chat as it writes; the local
+    /// model answers when it is not, or when Claude Code fails or is slow, and the answer says
+    /// which one wrote it. Running notes, the tracker and the summary never leave the Mac.
     pub fn ask(self: &Arc<Self>, id: &str, question: &str) {
         let q = question.trim().to_string();
         if q.is_empty() || !self.asking.lock().unwrap().insert(id.to_string()) {
@@ -305,37 +339,109 @@ impl NoteWork {
         let me = self.clone();
         let id = id.to_string();
         std::thread::spawn(move || {
-            match summary_model(&me.ctx) {
-                Err(why) => me.error(why),
-                Ok(mut model) => {
-                    let title = me.ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
-                    let notes = me.ctx.notes.notes_text(&id);
-                    let mut turns = me.ctx.notes.questions(&id);
-                    // The local model's window holds the newest transcript and the latest
-                    // questions; older questions drop out before the transcript gets short.
-                    let mut earlier = &turns[turns.len().saturating_sub(3)..];
-                    let room = |earlier: &[QuestionTurn]| model.window_characters().saturating_sub(llm::questions::prompt(&title, "", &notes, earlier, &q).len());
-                    while !earlier.is_empty() && room(earlier) < 2_000 {
-                        earlier = &earlier[1..];
-                    }
-                    let transcript = summary::tail(&transcript_text(&me.ctx.notes.transcript(&id), true), room(earlier).max(1_000));
-                    let prompt = llm::questions::prompt(&title, &transcript, &notes, earlier, &q);
-                    let request = summary::Request { instructions: llm::questions::SYSTEM.into(), prompt, max_tokens: 800, lists: vec![], greedy: false };
-                    match model.complete(&request) {
-                        Ok(answer) => {
-                            turns.push(QuestionTurn { question: q.clone(), answer, asked_at: linflow_core::notes::now() });
-                            let _ = me.ctx.notes.save_questions(&id, &turns);
-                            me.ctx.emit(Event::Note { event: NoteEvent::Answer { id: id.clone() } });
-                        }
-                        Err(e) => {
-                            log::error!("ask: {e}");
-                            me.error(e.to_string());
-                        }
-                    }
-                }
-            }
+            me.answer(&id, &q);
             me.asking.lock().unwrap().remove(&id);
         });
+    }
+
+    fn answer(&self, id: &str, q: &str) {
+        let note = self.ctx.notes.load(id);
+        let title = note.as_ref().map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
+        let notes = self.ctx.notes.notes_text(id);
+        let running = self.ctx.notes.running_notes(id);
+        let mut turns = self.ctx.notes.questions(id);
+        let segments = self.ctx.notes.transcript_named(id);
+        // During a call: how far into it John is, and where the transcript has got to.
+        let live = note.as_ref().filter(|n| n.ended_at.is_none()).map(|n| {
+            let recording = (linflow_core::notes::now() - n.created_at).num_milliseconds() as f64 / 1000.0;
+            (recording, segments.last().map(|s| s.end).unwrap_or(0.0))
+        });
+        let claude = if self.ctx.settings().chat_with_claude { crate::claude_code::find() } else { None };
+        let finish = |answer: String, by: String, turns: &mut Vec<QuestionTurn>| {
+            turns.push(QuestionTurn { question: q.to_string(), answer, by: Some(by), asked_at: linflow_core::notes::now() });
+            let _ = self.ctx.notes.save_questions(id, turns);
+            self.ctx.emit(Event::Note { event: NoteEvent::Answer { id: id.to_string() } });
+        };
+        if llm::questions::about_lin_flow(q) {
+            let by = if claude.is_some() { CLAUDE_LABEL.to_string() } else { "Lin Flow".to_string() };
+            finish(llm::questions::about_answer(&by, live), "Lin Flow".into(), &mut turns);
+            return;
+        }
+        let invited: Vec<String> = note.as_ref().and_then(|n| n.calendar.as_ref()).map(|c| c.attendees.iter().map(|a| a.label()).collect()).unwrap_or_default();
+        let newest = segments.last().map(|s| s.end).unwrap_or(0.0);
+        // What the model is asked, and what goes before its answer.
+        let (asked, lead) = match llm::questions::person_asked(q, &invited) {
+            // In a one-on-one every remote voice is theirs.
+            Some(name) if invited.len() > 1 && !llm::questions::named_lately(name, &segments, newest - 120.0) => (llm::questions::LAST_LINES.to_string(), Some(llm::questions::cannot_tell(name))),
+            _ => (q.to_string(), None),
+        };
+        let lead_in = |answer: &str| match &lead {
+            Some(lead) => format!("{lead} {answer}"),
+            None => answer.to_string(),
+        };
+        let mut fell_back = None;
+        if let Some(bin) = claude {
+            // The newest stretch of the call and the running notes before it: enough for Opus,
+            // small enough to answer quickly.
+            let status = llm::questions::status_line(CLAUDE_LABEL, live);
+            let earlier = &turns[turns.len().saturating_sub(4)..];
+            let transcript = summary::tail(&transcript_text(&segments, true), CLAUDE_TRANSCRIPT_CHARACTERS);
+            let prompt = llm::questions::prompt(&title, &status, &running, &transcript, &notes, earlier, &asked);
+            let started = std::time::Instant::now();
+            let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let mut partial = |text: &str| {
+                if shown.elapsed().as_millis() >= 200 {
+                    shown = std::time::Instant::now();
+                    self.ctx.emit(Event::Note { event: NoteEvent::Answering { id: id.to_string(), text: lead_in(text) } });
+                }
+            };
+            // John's notes folder, when he set one: Claude runs there and may read it.
+            let notes_folder = notes_folder(&self.ctx.settings().chat_folder);
+            let (folder, system, whole) = match &notes_folder {
+                Some(dir) => (dir.clone(), format!("{}{}", llm::questions::SYSTEM, llm::questions::FOLDER_RULE), crate::claude_code::WHOLE_ANSWER_READING),
+                None => (std::env::temp_dir().join("linflow-call-chat"), llm::questions::SYSTEM.to_string(), crate::claude_code::WHOLE_ANSWER),
+            };
+            match crate::claude_code::ask(&bin, &folder, notes_folder.is_some(), &system, &prompt, crate::claude_code::FIRST_WORDS, whole, &mut partial) {
+                Ok(answer) => {
+                    log::info!("ask: answered by Claude Code in {:.1} s", started.elapsed().as_secs_f64());
+                    finish(lead_in(&llm::questions::ground(&answer, q, &segments)), CLAUDE_LABEL.into(), &mut turns);
+                    return;
+                }
+                Err(why) => {
+                    log::error!("ask: Claude Code: {why}; the local model answers");
+                    fell_back = Some(why);
+                }
+            }
+        }
+        let mut model = match summary_model(&self.ctx) {
+            Ok(m) => m,
+            Err(why) => return self.error(why),
+        };
+        let status = llm::questions::status_line(&model.name(), live);
+        // The local model's window holds the newest transcript and the latest questions; older
+        // questions drop out before the transcript gets short.
+        let mut earlier = &turns[turns.len().saturating_sub(3)..];
+        let room = |earlier: &[QuestionTurn]| model.window_characters().saturating_sub(llm::questions::prompt(&title, &status, "", "", &notes, earlier, &asked).len());
+        while !earlier.is_empty() && room(earlier) < 2_000 {
+            earlier = &earlier[1..];
+        }
+        let transcript = summary::tail(&transcript_text(&segments, true), room(earlier).max(1_000));
+        let prompt = llm::questions::prompt(&title, &status, "", &transcript, &notes, earlier, &asked);
+        let request = summary::Request { instructions: llm::questions::SYSTEM.into(), prompt, max_tokens: 800, lists: vec![], greedy: false };
+        match model.complete(&request) {
+            Ok(answer) => {
+                let by = match fell_back {
+                    Some(why) => format!("{} (Claude Code: {})", model.name(), why.trim_end_matches('.')),
+                    None => model.name(),
+                };
+                let mut turns = turns;
+                finish(lead_in(&llm::questions::ground(&answer, q, &segments)), by, &mut turns);
+            }
+            Err(e) => {
+                log::error!("ask: {e}");
+                self.error(e.to_string());
+            }
+        }
     }
 
     /// Both sides of a meeting as one file at `to`, leveled and mixed (`audio_export`), with its
@@ -473,12 +579,13 @@ pub fn relabel(ctx: &Context, id: &str, from: &str, to: &str) -> Result<(), Stri
     if to.is_empty() || from == to {
         return Ok(());
     }
-    let mut segments = ctx.notes.transcript(id);
-    let mut changed = 0;
-    for s in segments.iter_mut().filter(|s| s.speaker == from) {
-        s.speaker = to.to_string();
-        changed += 1;
-    }
+    // The names shown are what John renames. A line whose voice takes the name stays "Others" on
+    // disk, so the voice passes after this still hear it and keep the name with the voice.
+    let shown = ctx.notes.transcript_named(id);
+    let voices = ctx.notes.voices(id);
+    let which = voices.as_ref().map(|v| v.shown_as(from)).unwrap_or_default();
+    let covered = |s: f64, e: f64| voices.as_ref().and_then(|v| v.voice_at(s, e)).is_some_and(|v| which.contains(&v));
+    let (segments, changed) = linflow_core::meeting::voices::renamed_lines(&ctx.notes.transcript(id), &shown, from, to, covered);
     if changed == 0 {
         return Ok(());
     }
@@ -488,6 +595,7 @@ pub fn relabel(ctx: &Context, id: &str, from: &str, to: &str) -> Result<(), Stri
         out.push('\n');
     }
     linflow_core::fsutil::write_atomic(&ctx.notes.transcript_path(id), out.as_bytes()).map_err(|e| e.to_string())?;
+    crate::voices::renamed(ctx, id, from, to);
     let _ = ctx.notes.append_event(id, &format!("speaker {from:?} renamed to {to:?} on {changed} lines"));
     ctx.emit(Event::Note { event: NoteEvent::Transcript { id: id.into() } });
     Ok(())
@@ -504,6 +612,20 @@ pub fn speakers(segments: &[TranscriptSegment]) -> Vec<String> {
     out
 }
 
+/// The call chat's notes folder from the setting: `~` expanded, and only a folder that exists.
+pub fn notes_folder(setting: &str) -> Option<std::path::PathBuf> {
+    let setting = setting.trim();
+    if setting.is_empty() {
+        return None;
+    }
+    let path = match setting.strip_prefix("~/") {
+        Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME")?).join(rest),
+        None if setting == "~" => std::path::PathBuf::from(std::env::var_os("HOME")?),
+        None => std::path::PathBuf::from(setting),
+    };
+    (path.is_absolute() && path.is_dir()).then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,6 +636,23 @@ mod tests {
         fn send(&self, _: &linflow_core::net::HttpRequest) -> Result<linflow_core::net::HttpResponse, linflow_core::net::NetError> {
             Ok(linflow_core::net::HttpResponse { status: 200, body: format!(r#"{{"models":[{}]}}"#, self.0).into_bytes() })
         }
+    }
+
+    #[test]
+    fn the_notes_folder_is_a_real_folder_or_nothing() {
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+        assert_eq!(notes_folder(""), None);
+        assert_eq!(notes_folder("  "), None);
+        assert_eq!(notes_folder("~"), Some(home.clone()));
+        let dir = std::env::temp_dir().join(format!("linflow-notesfolder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(notes_folder(dir.to_str().unwrap()), Some(dir.clone()));
+        assert_eq!(notes_folder(dir.join("missing").to_str().unwrap()), None);
+        assert_eq!(notes_folder("relative/folder"), None);
+        let file = dir.join("a.md");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(notes_folder(file.to_str().unwrap()), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

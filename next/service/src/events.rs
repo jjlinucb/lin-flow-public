@@ -135,6 +135,8 @@ pub enum NoteEvent {
     Summary { id: String, text: String },
     Recap { id: String, sentence: String },
     Answer { id: String },
+    /// The answer so far while it streams in.
+    Answering { id: String, text: String },
     Error { text: String },
 }
 

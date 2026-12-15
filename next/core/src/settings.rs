@@ -52,6 +52,15 @@ pub struct Settings {
     pub running_notes: bool,
     /// The call tracker: a panel beside the call with questions put to John and promises made.
     pub call_tracker: bool,
+    /// The call chat asks Claude through John's own Claude Code (`claude -p`), with the local
+    /// model as the fallback. Off, every answer comes from the local model.
+    pub chat_with_claude: bool,
+    /// Tell the voices in "Others" apart and name them, with the speaker model and voiceprints
+    /// kept on this Mac.
+    pub voice_id: bool,
+    /// A folder of John's own notes Claude may read when it answers the call chat: meeting prep,
+    /// past notes, team docs. Empty, Claude reads only what the chat sends it.
+    pub chat_folder: String,
     pub transcribe_after_meeting: bool,
     pub meeting_uses_microphone: bool,
     pub meeting_uses_system_audio: bool,
@@ -99,6 +108,9 @@ impl Default for Settings {
             keep_meeting_audio: true,
             running_notes: true,
             call_tracker: true,
+            chat_with_claude: true,
+            voice_id: true,
+            chat_folder: String::new(),
             transcribe_after_meeting: true,
             meeting_uses_microphone: true,
             meeting_uses_system_audio: true,

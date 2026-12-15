@@ -28,11 +28,13 @@ fn usage() -> ! {
   linflow version             this build and its commit
   linflow learn-test <wrote> <now>              what that fix would teach the dictionary; saves nothing
   linflow notes-repair [file.wav]               fix a WAV cut short, or close unfinished meetings
-  linflow notes-transcribe <note id> [--save] [--model <id>]   the whole-file pass over a meeting
+  linflow notes-transcribe <note id> [--save] [--turns] [--model <id>]   the whole-file pass over a meeting
   linflow notes-export <note id|folder> [<out.mp3|out.wav>]   both sides of a note in one file, as Save Audio does
   linflow notes-test <audio> [--model <id>]     a file through the live transcriber, line by line
   linflow running-notes-test <transcript.jsonl> [--model claude|ollama]   replay a meeting's notes
   linflow tracker-test <transcript.jsonl> [--model qwen2.5:7b]   replay a meeting's call tracker
+  linflow voices-test <note folder> <model> [lib.json] [out.json]   group a note's Others lines by voice and name them; writes nothing unless out.json
+  linflow voices-run <note id>...              voice ID on saved notes as the app runs it after a call; writes voices.json and the voiceprints
   linflow calendar-test [app]  read today's calendar with gws and say which meeting a call in app (Zoom) is now
   These open the microphone, read another app's field or paste, so only when asked:
   linflow mic-test            one second from the default input
@@ -93,6 +95,8 @@ fn main() {
         "running-notes-test" => diag::running_notes_test(&args),
         "tracker-test" => diag::tracker_test(&args),
         "calendar-test" => diag::calendar_test(&args),
+        "voices-test" => diag::voices_test(&args),
+        "voices-run" => diag::voices_run(&args),
         "mic-test" => diag::mic_test(),
         "focus-test" => diag::focus_test(&args),
         "paste" => diag::paste(&args),
@@ -113,7 +117,7 @@ struct Flags {
     switches: std::collections::HashSet<String>,
 }
 
-const SWITCHES: [&str; 6] = ["raw", "no-vad", "fallback", "recap", "save", "quick"];
+const SWITCHES: [&str; 7] = ["turns", "raw", "no-vad", "fallback", "recap", "save", "quick"];
 
 fn flags(args: &[String]) -> Flags {
     let mut f = Flags { positional: vec![], values: Default::default(), switches: Default::default() };
@@ -267,7 +271,7 @@ fn cmd_ask(args: &[String]) {
         eprintln!("No Claude key is saved. Run scripts/setup-claude.sh once.");
         std::process::exit(1)
     };
-    let prompt = questions::prompt(&note.title, &transcript_text(&store.transcript(id), true), &store.notes_text(id), &[], &args[2..].join(" "));
+    let prompt = questions::prompt(&note.heading(), "", "", &transcript_text(&store.transcript(id), true), &store.notes_text(id), &[], &args[2..].join(" "));
     let t0 = std::time::Instant::now();
     match claude.ask(questions::SYSTEM, &prompt, 8000) {
         Ok(answer) => println!("{answer}"),

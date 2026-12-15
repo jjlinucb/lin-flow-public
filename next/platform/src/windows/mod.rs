@@ -35,6 +35,11 @@ fn image_path(pid: u32) -> Option<String> {
     }
 }
 
+/// Who the call window shows: Mac only so far, so a Windows note names speakers by voice alone.
+pub fn call_glance() -> Option<(Option<String>, Vec<linflow_core::meeting::speakers::Tile>)> {
+    None
+}
+
 /// The app that owns the window in front, which is the one a paste goes to.
 /// Window titles for naming a meeting note after its call: Mac only so far, so a note here keeps
 /// its date name.

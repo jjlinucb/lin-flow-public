@@ -21,4 +21,5 @@ pub mod settings;
 pub mod sync;
 pub mod text;
 pub mod update;
+pub mod voice;
 pub mod wav;
