@@ -185,6 +185,11 @@ fn on_event(app: &AppHandle, event: Event) {
                 update_tray(&app2, None);
             });
         }
+        Event::Note { event: NoteEvent::Recording { id, recording: false } } => {
+            let app2 = app.clone();
+            let _ = app.run_on_main_thread(move || update_tray(&app2, None));
+            close_chat_after_call(app, id);
+        }
         Event::Note { event: NoteEvent::Recording { .. } } | Event::SettingsChanged => {
             let app2 = app.clone();
             let _ = app.run_on_main_thread(move || update_tray(&app2, None));
@@ -316,6 +321,65 @@ fn keep_tracker_on_screen(app: &AppHandle, w: &WebviewWindow) {
         let _ = w.set_size(LogicalSize::new(fit.2, fit.3));
         let _ = w.set_position(LogicalPosition::new(fit.0, fit.1));
     }
+}
+
+/// How long the call chat stays up after its call ends, or after the last answer lands, so a
+/// question asked in the last seconds can still be read. The chat is kept in the note's Chat tab.
+const CHAT_LINGER_SECONDS: f64 = 10.0;
+/// The longest the chat stays up after a call, whatever is still being answered.
+const CHAT_LINGER_MAXIMUM_SECONDS: f64 = 300.0;
+
+#[derive(Debug, PartialEq)]
+enum ChatAfterCall {
+    /// A recording is on again: the chat belongs to it now.
+    Leave,
+    Wait,
+    Close,
+}
+
+/// What the call chat does once its call has ended: it closes by itself (John, 2026-12-15: a
+/// panel saying "Call ended" should not sit on the screen), after any answer still being written
+/// has landed and been up for a moment. `quiet` is the seconds since the call ended or the last
+/// answer was still being written, `since_end` the seconds since the call ended.
+fn chat_after_call(recording: bool, asking: bool, quiet: f64, since_end: f64) -> ChatAfterCall {
+    if recording {
+        ChatAfterCall::Leave
+    } else if since_end >= CHAT_LINGER_MAXIMUM_SECONDS || (!asking && quiet >= CHAT_LINGER_SECONDS) {
+        ChatAfterCall::Close
+    } else {
+        ChatAfterCall::Wait
+    }
+}
+
+fn close_chat_after_call(app: &AppHandle, id: &str) {
+    let (app, id) = (app.clone(), id.to_string());
+    let _ = std::thread::Builder::new().name("linflow.chat-close".into()).spawn(move || {
+        let ended = std::time::Instant::now();
+        let mut quiet_since = ended;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let s = svc(&app);
+            let asking = s.work.is_asking(&id);
+            if asking {
+                quiet_since = std::time::Instant::now();
+            }
+            match chat_after_call(s.meetings.recording_id().is_some(), asking, quiet_since.elapsed().as_secs_f64(), ended.elapsed().as_secs_f64()) {
+                ChatAfterCall::Leave => return,
+                ChatAfterCall::Wait => {}
+                ChatAfterCall::Close => {
+                    let app2 = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        // Checked again on the main thread: a recording may have just begun.
+                        if svc(&app2).meetings.recording_id().is_none() {
+                            set_tracker_visible(&app2, false);
+                            log::info!("tracker: closed after the call ended");
+                        }
+                    });
+                    return;
+                }
+            }
+        }
+    });
 }
 
 fn set_tracker_visible(app: &AppHandle, visible: bool) {
@@ -914,6 +978,18 @@ mod tests {
     // Made-up screens: a 1512x982 laptop with a 37-point menu bar, and a display above it.
     const LAPTOP: Rect = (0.0, 37.0, 1512.0, 945.0);
     const ABOVE: Rect = (0.0, -1080.0, 1920.0, 1055.0);
+
+    #[test]
+    fn the_call_chat_closes_by_itself_after_the_call() {
+        use ChatAfterCall::*;
+        assert_eq!(chat_after_call(false, false, 2.0, 2.0), Wait, "a moment to see the call ended");
+        assert_eq!(chat_after_call(false, false, 10.0, 10.0), Close);
+        assert_eq!(chat_after_call(false, true, 0.0, 40.0), Wait, "an answer still being written is waited for");
+        assert_eq!(chat_after_call(false, false, 3.0, 43.0), Wait, "and stays up a moment to be read");
+        assert_eq!(chat_after_call(false, false, 10.0, 50.0), Close);
+        assert_eq!(chat_after_call(false, true, 0.0, 300.0), Close, "never stuck open on an answer that does not end");
+        assert_eq!(chat_after_call(true, false, 60.0, 60.0), Leave, "the next call's chat is not closed");
+    }
 
     #[test]
     fn a_tracker_on_screen_stays_where_john_put_it() {

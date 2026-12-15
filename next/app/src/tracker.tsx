@@ -4,7 +4,8 @@
 // tracker's list of questions and to-dos (John, 2026-12-09: "it really needs to be like Claude
 // chat that I can talk to"); the tracker still fills the note's Tracker tab. The window never
 // activates Lin Flow, so the call stays in front; a click in the chat box gives it the keyboard.
-// It is left out of screen shares, and stays up after the call ends until it is closed.
+// It is left out of screen shares, and closes by itself a few seconds after the call ends (the
+// app does that, `close_chat_after_call`); the conversation stays in the note's Chat tab.
 
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
