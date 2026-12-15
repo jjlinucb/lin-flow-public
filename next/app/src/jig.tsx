@@ -24,13 +24,13 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 const shared = (kind: Kind): Control[] => {
   const b = kind === "main" ? { ah: 211, al: 50, th: 240, ts: 0, soft: 0.2, glass: 0.94 } : { ah: 211, al: 64, th: 240, ts: 4, soft: 0.55, glass: kind === "pill" ? 0.92 : 0.94 };
   return [
-    { group: "Whole app", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: b.ah, root: true },
-    { group: "Whole app", key: "--accent-l", label: "Accent brightness", min: 30, max: 70, step: 1, unit: "%", start: 35, before: b.al, root: true },
-    { group: "Whole app", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
-    { group: "Whole app", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
-    { group: "Whole app", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
-    { group: "Whole app", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.84, before: b.glass, root: true },
-    { group: "Whole app", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
+    { group: "Whole app · changes every screen", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: b.ah, root: true },
+    { group: "Whole app · changes every screen", key: "--accent-l", label: "Accent brightness", min: 30, max: 70, step: 1, unit: "%", start: 35, before: b.al, root: true },
+    { group: "Whole app · changes every screen", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
+    { group: "Whole app · changes every screen", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
+    { group: "Whole app · changes every screen", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
+    { group: "Whole app · changes every screen", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.84, before: b.glass, root: true },
+    { group: "Whole app · changes every screen", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
   ];
 };
 
