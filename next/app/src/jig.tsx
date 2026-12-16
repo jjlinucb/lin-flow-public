@@ -137,7 +137,7 @@ const controlsFor = (kind: Kind, skin: string) => [...shared(kind, skin), ...(ki
 function Jig({ kind }: { kind: Kind }) {
   // The dev server has no service: the mock keeps the skin in the browser, so every preview page
   // and every jig shares it.
-  const [skin, setSkinState] = useState(() => localStorage.getItem("linflow-skin") ?? "current");
+  const [skin, setSkinState] = useState(() => new URLSearchParams(location.search).get("skin") ?? localStorage.getItem("linflow-skin") ?? "current");
   const CONTROLS = controlsFor(kind, skin);
   const chat = kind === "chat";
   const [values, setValues] = useState<Record<string, number | string>>(() => Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));

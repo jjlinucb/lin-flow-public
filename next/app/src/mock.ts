@@ -57,7 +57,7 @@ const settings: Settings = {
   notesModel: "qwen2.5:3b",
   ollamaHost: "http://127.0.0.1:11434",
   // Kept in the browser so every preview page wears the skin the Settings page picked.
-  skin: localStorage.getItem("linflow-skin") ?? "current",
+  skin: previewSkin(),
 };
 
 const note: MeetingNote = { id: "N1", title: "Zoom Oct 2, 9:30 AM", createdAt: iso(300), endedAt: iso(240), durationSeconds: 3540, usedMicrophone: true, usedSystemAudio: true };
@@ -112,6 +112,13 @@ const detail: NoteDetail = {
   speakers: ["You", "Others"],
   audioFormat: "mp3",
 };
+
+/** The preview's skin: `?skin=` on the address wins, so two tabs can show two skins side by
+ *  side; otherwise the one the Settings page or a jig last picked. */
+export function previewSkin(): string {
+  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("skin");
+  return asked ?? localStorage.getItem("linflow-skin") ?? "current";
+}
 
 class Mock {
   private handlers: Handler[] = [];
@@ -238,7 +245,7 @@ class Mock {
         return r(undefined);
       case "settings_view":
         return r({
-          settings: { ...settings, skin: localStorage.getItem("linflow-skin") ?? settings.skin },
+          settings: { ...settings, skin: previewSkin() },
           hotkey: settings.hotkey,
           hotkeyLabel: "Right Option",
           hotkeyPresets: [["fn", "Fn"], ["rightOption", "Right Option"], ["rightCommand", "Right Command"], ["middleMouse", "Middle Mouse Button"]],
@@ -253,7 +260,7 @@ class Mock {
           trusted: true,
         } satisfies SettingsView);
       case "skin":
-        return r(localStorage.getItem("linflow-skin") ?? settings.skin);
+        return r(previewSkin());
       case "set_settings":
         Object.assign(settings, a.settings);
         localStorage.setItem("linflow-skin", settings.skin);
