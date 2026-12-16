@@ -99,8 +99,7 @@ function Pill() {
             ["settings", "Settings"],
           ].map(([item, text]) => (
             <button
-              class="pill-button"
-              style={{ width: "auto", padding: "0 10px", borderRadius: "14px", color: "#fff", fontSize: "12.5px" }}
+              class="pill-button pill-item"
               onClick={() => {
                 setMenu(false);
                 call("pill_menu", { item });
@@ -143,3 +142,6 @@ function Pill() {
 }
 
 render(<Pill />, document.getElementById("root")!);
+
+// The design jig: the dev server only, and only when asked for with `?jig`.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has("jig")) import("./jig").then((j) => j.startJig("pill"));
