@@ -1117,6 +1117,18 @@ mod tests {
         assert!(name_after_call(&ctx, &offered.id, &["com.microsoft.teams2.modulehost"], windows, rename(&offered.id)));
         assert_eq!(title(&offered.id), "Budget Review");
 
+        // Windows: the microphone store names new Teams by its package, the windows belong to
+        // its executable, and the titles carry Teams' suffix.
+        let pc = |owner: &str| -> Vec<String> {
+            match owner {
+                "ms-teams.exe" => vec!["Chat | Pat Lee | Microsoft Teams".into(), "Budget Review | Microsoft Teams".into()],
+                _ => vec![],
+            }
+        };
+        let on_pc = ctx.notes.create("Teams Meeting Nov 10, 10:02 AM").unwrap();
+        assert!(name_after_call(&ctx, &on_pc.id, &["msteams"], pc, rename(&on_pc.id)));
+        assert_eq!(title(&on_pc.id), "Budget Review");
+
         // John's own title is never replaced.
         let typed = ctx.notes.create("Pat and me").unwrap();
         assert!(name_after_call(&ctx, &typed.id, &teams, windows, rename(&typed.id)));
