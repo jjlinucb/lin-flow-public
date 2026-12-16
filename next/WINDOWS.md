@@ -32,6 +32,17 @@ installed:
 The data folder is never touched by an update, so history, dictionary, talk key and `sync.env`
 carry on.
 
+## Trying a change before it merges
+
+Put the `windows-build` label on the pull request. `windows-app` then builds it, on the label and
+on every push after, and keeps the build with the run for 30 days. It is not published, so no
+PC's Update sees it. To install it, quit Lin Flow and run:
+
+    powershell -ExecutionPolicy Bypass -File next\scripts\windows.ps1 -Pr <number>
+
+Update in Settings goes back to main's build. A Windows minute bills as two, so take the label
+off when the testing is done.
+
 ## Rules for any change, from either side
 
 - **Build Windows only through the Tauri CLI.** A plain `cargo build -p lin-flow-next` leaves the
