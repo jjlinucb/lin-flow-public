@@ -38,7 +38,6 @@ export function Dictation({ history, stats, hotkeyLabel, onError }: { history: H
         <span class="spacer" />
         <input type="search" placeholder="Search dictations" value={search} onInput={(e) => setSearch(e.currentTarget.value)} style={{ width: 240 }} />
       </div>
-      {stats?.caption ? <div class="small muted" style={{ padding: "6px 20px" }}>{stats.caption}</div> : null}
       <div class="scroll">
         {shown.length === 0 ? (
           <div class="empty">

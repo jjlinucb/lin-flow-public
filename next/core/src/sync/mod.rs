@@ -1,9 +1,11 @@
-//! One set of word totals and one dictionary across every computer John dictates on, through a
-//! Supabase project. The same tables, rows and rules as both current apps, so the new app joins
-//! the fleet's sync without a migration. `SYNC-PLAN.md` has the reasoning.
+//! One dictionary across every computer John dictates on, through a Supabase project. The same
+//! table, rows and rules as the older apps, so the new app joined the fleet's sync without a
+//! migration. `SYNC-PLAN.md` has the reasoning. The shared word totals that once rode along
+//! were removed on 2026-12-16: John no longer wanted to see how much each computer dictates.
 
 pub mod dictionary;
-pub mod totals;
+#[cfg(test)]
+pub(crate) mod fake;
 
 use crate::net::HttpRequest;
 use crate::text::unicode::{count, has_prefix, split_at_grapheme, trim_ws, uppercased};

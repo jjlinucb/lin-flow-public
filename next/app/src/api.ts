@@ -28,7 +28,6 @@ export interface Stats {
   totalWords: number;
   wordsPerMinute: number;
   streakDays: number;
-  caption?: string | null;
 }
 
 export interface Replacement {
@@ -94,6 +93,7 @@ export interface Settings {
   hudY?: number;
   notesModel: string;
   ollamaHost: string;
+  skin: string;
 }
 
 export interface ModelView {

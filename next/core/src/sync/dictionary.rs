@@ -445,7 +445,7 @@ pub fn sync(config: &SyncConfig, files: &Files, net: &dyn Transport, now: DateTi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::totals::tests::FakeTable;
+    use crate::sync::fake::FakeTable;
 
     fn config(device: &str) -> SyncConfig {
         SyncConfig { url: "https://x.supabase.co".into(), key: "sb_publishable_k".into(), device: device.into() }
