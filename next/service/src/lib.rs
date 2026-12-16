@@ -40,8 +40,6 @@ pub struct StatsView {
     pub total_words: i64,
     pub words_per_minute: usize,
     pub streak_days: i64,
-    /// "Every computer: 1,204 here, 380 on LAPTOP-02", once shared totals are on.
-    pub caption: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -337,15 +335,7 @@ impl Service {
     pub fn stats(&self) -> StatsView {
         let entries = self.ctx.history.all();
         let local = history::stats_now(&entries);
-        let mut view = StatsView { count: local.count, total_words: local.total_words as i64, words_per_minute: local.words_per_minute, streak_days: local.streak_days as i64, caption: None };
-        if let Some(c) = self.sync.combined() {
-            if c.computers() > 1 {
-                view.total_words = c.words;
-                view.streak_days = c.streak_days as i64;
-                view.caption = Some(c.breakdown());
-            }
-        }
-        view
+        StatsView { count: local.count, total_words: local.total_words as i64, words_per_minute: local.words_per_minute, streak_days: local.streak_days as i64 }
     }
 
     pub fn delete_entry(&self, id: &str) -> Result<(), String> {

@@ -1,4 +1,4 @@
-//! HTTP for the shared totals, the shared dictionary and the language models, behind a trait so
+//! HTTP for the shared dictionary and the language models, behind a trait so
 //! a test can play the server. Blocking calls: each runs on a worker thread, never the UI's.
 
 use std::io::Read;

@@ -3,6 +3,7 @@
 import { render, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { call, onEvent, onNavigate, type Dictionary as Dict, type HistoryEntry, type MeetingNote, type Phase, type Segment, type ServiceEvent, type Settings as S, type SettingsView, type Stats, type StatusView } from "./api";
+import { applySkin } from "./skin";
 import "./styles.css";
 import { NavCalendar, NavDictation, NavDictionary, NavNotes, NavSettings } from "./icons";
 import { Calendar } from "./views/Calendar";
@@ -28,6 +29,7 @@ function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [dict, setDict] = useState<Dict | null>(null);
   const [view, setView] = useState<SettingsView | null>(null);
+  useEffect(() => applySkin(view?.settings.skin), [view?.settings.skin]);
   const [notes, setNotes] = useState<MeetingNote[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<string | null>(null);

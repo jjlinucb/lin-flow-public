@@ -3,8 +3,8 @@
 
 The dictionary merge decides what every computer's vocab.txt and replacements.txt become, so it
 gets the most cases: every combination of an entry being here, in the record, and in the table,
-changed or not, deleted or not, with case variants, unreadable files and mass deletions. Also the
-totals plan and combine, and sync.env parsing. Generated inputs only; nothing real is read.
+changed or not, deleted or not, with case variants, unreadable files and mass deletions. Also
+sync.env parsing. Generated inputs only; nothing real is read.
 
     python3 next/oracle/sync_oracle.py [--n 20000] [--seed 3]
 """
@@ -87,31 +87,6 @@ def dict_merge(r):
     return req
 
 
-def day(r, device):
-    return {"device": device, "day": f"2026-{r.randint(9, 10):02d}-{r.randint(1, 30):02d}", "words": r.randint(0, 3000),
-            "dictations": r.choice([0, r.randint(1, 80)]), "audio_seconds": round(r.uniform(0, 900), r.choice([0, 1, 2]))}
-
-
-def totals_plan(r):
-    local = {d["day"]: d for d in (day(r, "Mac") for _ in range(r.randint(0, 8)))}
-    sent = {}
-    for d in list(local.values()) + [day(r, "Mac") for _ in range(r.randint(0, 5))]:
-        if r.random() < 0.6:
-            s = dict(d)
-            if r.random() < 0.3:
-                s["words"] += 1
-            sent[s["day"]] = s
-    return {"op": "totals-plan", "local": sorted(local.values(), key=lambda d: d["day"]), "sent": list(sent.values())}
-
-
-def totals_combine(r):
-    devices = ["Mac", "DESK-01", "LAPTOP-02", "Zed", "A"]
-    remote = [day(r, r.choice(devices)) for _ in range(r.randint(0, 20))]
-    local = [day(r, "Mac") for _ in range(r.randint(0, 6))]
-    return {"op": "totals-combine", "remote": remote, "local": local, "device": "Mac",
-            "today": f"2026-10-{r.randint(1, 30):02d}"}
-
-
 def sync_config(r):
     lines = []
     for _ in range(r.randint(0, 6)):
@@ -135,7 +110,7 @@ def main():
     ap.add_argument("--show", type=int, default=4)
     args = ap.parse_args()
     r = random.Random(args.seed)
-    makers = [dict_merge] * 6 + [totals_plan, totals_combine, sync_config]
+    makers = [dict_merge] * 6 + [sync_config]
     reqs = [r.choice(makers)(r) for _ in range(args.n)]
     a, b = run(SWIFT, reqs), run(RUST, reqs)
     assert len(a) == len(b) == len(reqs), (len(a), len(b), len(reqs))

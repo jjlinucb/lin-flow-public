@@ -24,8 +24,19 @@
   --flow-fill: 85%;
   --flow-speed: 16s;
   --flow: linear-gradient(90deg, #e4578e, #ffd1a0, #bfdbd4, #94c3f6, #9c92f1, #ee9dda, #e4578e);
-  --deep-2: color-mix(in srgb, #2b4bff var(--flow-fill), var(--accent));
-  --deep-3: color-mix(in srgb, #8a38f5 var(--flow-fill), var(--accent));
+  /* The wash's five blobs, the deep band's two far colors (and the same pair on the dark glass of
+     the call chat), as tokens so a skin can swap the whole flow. */
+  --wash-1: #ee9dda;
+  --wash-2: #94c3f6;
+  --wash-3: #9c92f1;
+  --wash-4: #ffd1a0;
+  --wash-5: #bfdbd4;
+  --deep-a: #2b4bff;
+  --deep-b: #8a38f5;
+  --glass-deep-a: #2b4bff;
+  --glass-deep-b: #8a38f5;
+  --deep-2: color-mix(in srgb, var(--deep-a) var(--flow-fill), var(--accent));
+  --deep-3: color-mix(in srgb, var(--deep-b) var(--flow-fill), var(--accent));
   --deep: linear-gradient(100deg, var(--accent), var(--deep-2) 55%, var(--deep-3));
   /* Sizes are multiples of the plain look: text, room around things, and corners. */
   --type: 1;
@@ -67,8 +78,8 @@
     --faint: hsl(var(--tint-h) var(--tint-s) calc(86% - var(--muted-l) * 0.72));
     --accent: hsl(var(--accent-h) var(--accent-s) calc(var(--accent-l) + 12%));
     --chip: hsl(var(--tint-h) var(--tint-s) calc(98.5% - var(--line-l) * 0.85));
-    --deep-2: color-mix(in srgb, #6f8bff var(--flow-fill), var(--accent));
-    --deep-3: color-mix(in srgb, #b07cff var(--flow-fill), var(--accent));
+    --deep-a: #6f8bff;
+    --deep-b: #b07cff;
     --shadow: none;
   }
 }
@@ -1459,11 +1470,11 @@ body.main::after {
   opacity: var(--flow-wash);
   mix-blend-mode: multiply;
   background:
-    radial-gradient(38% 42% at 12% 88%, #ee9dda 0%, transparent 70%),
-    radial-gradient(34% 40% at 92% 10%, #94c3f6 0%, transparent 70%),
-    radial-gradient(30% 34% at 70% 96%, #9c92f1 0%, transparent 72%),
-    radial-gradient(26% 30% at 30% 4%, #ffd1a0 0%, transparent 72%),
-    radial-gradient(26% 30% at 100% 52%, #bfdbd4 0%, transparent 75%);
+    radial-gradient(38% 42% at 12% 88%, var(--wash-1) 0%, transparent 70%),
+    radial-gradient(34% 40% at 92% 10%, var(--wash-2) 0%, transparent 70%),
+    radial-gradient(30% 34% at 70% 96%, var(--wash-3) 0%, transparent 72%),
+    radial-gradient(26% 30% at 30% 4%, var(--wash-4) 0%, transparent 72%),
+    radial-gradient(26% 30% at 100% 52%, var(--wash-5) 0%, transparent 75%);
   animation: flow-drift calc(var(--flow-speed) * 2.5) ease-in-out infinite;
 }
 
@@ -1506,8 +1517,8 @@ body.main::after {
 .chat-msg.mine {
   background: linear-gradient(120deg,
     hsl(var(--cc-accent-h) var(--cc-accent-s) calc(var(--cc-accent-l) - 8%) / var(--cc-mine-fill)),
-    color-mix(in srgb, color-mix(in srgb, #2b4bff var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent) 60%,
-    color-mix(in srgb, color-mix(in srgb, #8a38f5 var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent));
+    color-mix(in srgb, color-mix(in srgb, var(--glass-deep-a) var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent) 60%,
+    color-mix(in srgb, color-mix(in srgb, var(--glass-deep-b) var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent));
 }
 
 /* The deep band: main buttons, the numbers, and a faint lead-in on the chosen section. */
@@ -1529,7 +1540,167 @@ button.primary:hover:not(:disabled) {
 }
 
 
+/* Skins (Settings → Skin): each swaps the look tokens above on the page's root, so every window
+   follows. "Current" is no attribute at all, the look above as it is. */
+
+/* Holiday: pine and berry red with gold, on white, and a little snow on the main window. */
+:root[data-skin="holiday"] {
+  --tint-h: 150;
+  --tint-s: 16%;
+  --accent-h: 354;
+  --accent-s: 70%;
+  --accent-l: 40%;
+  --flow: linear-gradient(90deg, #d0283e, #f6ecd6, #2e8a55, #e8b949, #f6ecd6, #1d6b3f, #d0283e);
+  --wash-1: #f2a3ab;
+  --wash-2: #a6d6b6;
+  --wash-3: #f4d78c;
+  --wash-4: #f6c4bf;
+  --wash-5: #b8decb;
+  --deep-a: #b3122e;
+  --deep-b: #1d6b3f;
+  --glass-deep-a: #c41e3a;
+  --glass-deep-b: #1f7a47;
+  --snow: hsl(205 30% 72%);
+  --snow-a: 0.75;
+}
+
+/* Lin WUD: its own tokens (linwud/app/globals.css). John's blue on the mudstone browns, paper for
+   the window, ink for the text, and the flow run through blue, sand and brown. */
+:root[data-skin="linwud"] {
+  --tint-h: 28;
+  --tint-s: 24%;
+  --accent-h: 205;
+  --accent-s: 43%;
+  --accent-l: 33%;
+  --bg: #f8f2ea;
+  --sidebar: #ece2d5;
+  --panel: #f3ebe0;
+  --selected: #e0d3c2;
+  --line: #d6c9b9;
+  --chip: #e3d8c9;
+  --text: #2b2119;
+  --muted: #6a5a4a;
+  --faint: #706052;
+  --flow: linear-gradient(90deg, #9ccbe8, #305a78, #d6c9b9, #9e4f2a, #6a5a4a, #ece2d5, #9ccbe8);
+  --wash-1: #9ccbe8;
+  --wash-2: #d6c9b9;
+  --wash-3: #9ccbe8;
+  --wash-4: #e3d8c9;
+  --wash-5: #d6c9b9;
+  --deep-a: #305a78;
+  --deep-b: #6a5a4a;
+  --glass-deep-a: #305a78;
+  --glass-deep-b: #6a5a4a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="holiday"] {
+    --deep-a: #ff6b7f;
+    --deep-b: #5cc98a;
+    --snow: #ffffff;
+    --snow-a: 0.5;
+  }
+
+  /* Lin WUD after sundown, as its own dark tokens have it. */
+  :root[data-skin="linwud"] {
+    --bg: #1c1611;
+    --sidebar: #261e17;
+    --panel: #261e17;
+    --selected: #392e25;
+    --line: #392e25;
+    --chip: #392e25;
+    --text: #ece1d4;
+    --muted: #a89683;
+    --faint: #948472;
+    --accent: #9ccbe8;
+    --accent-text: #1c1611;
+    --deep-a: #9ccbe8;
+    --deep-b: #d98a5a;
+  }
+}
+
+/* The snow: small flakes in two sizes that fall slowly behind the wash. Holiday only. */
+:root[data-skin="holiday"] body.main::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  pointer-events: none;
+  opacity: var(--snow-a);
+  background-image:
+    radial-gradient(2.5px 2.5px at 30px 40px, var(--snow) 50%, transparent 55%),
+    radial-gradient(2px 2px at 140px 110px, var(--snow) 50%, transparent 55%),
+    radial-gradient(3px 3px at 200px 20px, var(--snow) 50%, transparent 55%),
+    radial-gradient(1.5px 1.5px at 90px 190px, var(--snow) 50%, transparent 55%),
+    radial-gradient(2px 2px at 220px 200px, var(--snow) 50%, transparent 55%),
+    radial-gradient(2px 2px at 60px 120px, var(--snow) 50%, transparent 55%),
+    radial-gradient(1.5px 1.5px at 250px 300px, var(--snow) 50%, transparent 55%),
+    radial-gradient(2.5px 2.5px at 330px 60px, var(--snow) 50%, transparent 55%);
+  background-size: 240px 240px, 240px 240px, 240px 240px, 240px 240px, 240px 240px, 370px 370px, 370px 370px, 370px 370px;
+  animation: snow-fall 22s linear infinite;
+}
+
+/* Each layer moves exactly one tile, so the loop has no seam. */
+@keyframes snow-fall {
+  to {
+    background-position: -40px 240px, -40px 240px, -40px 240px, -40px 240px, -40px 240px, -60px 370px, -60px 370px, -60px 370px;
+  }
+}
+
+/* The picker: one card per skin, each with a strip of its own colors whatever skin is on. */
+.skins {
+  display: flex;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.skin-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  text-align: left;
+  white-space: normal;
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  border-radius: min(calc(10px * var(--round)), var(--round-max));
+}
+
+.skin-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.skin-swatch {
+  width: 100%;
+  height: 34px;
+  border-radius: min(calc(6px * var(--round)), 8px);
+}
+
+.skin-name {
+  font-weight: 600;
+}
+
+[data-skin-preview="current"] .skin-swatch {
+  background: linear-gradient(90deg, #e4578e, #ffd1a0, #bfdbd4, #94c3f6, #9c92f1, #ee9dda);
+}
+
+[data-skin-preview="holiday"] .skin-swatch {
+  background:
+    radial-gradient(2px 2px at 20% 30%, #fff 60%, transparent 65%),
+    radial-gradient(2px 2px at 60% 70%, #fff 60%, transparent 65%),
+    radial-gradient(2px 2px at 85% 25%, #fff 60%, transparent 65%),
+    linear-gradient(90deg, #b3122e, #d0283e 30%, #e8b949 50%, #2e8a55 70%, #1d6b3f);
+}
+
+[data-skin-preview="linwud"] .skin-swatch {
+  background: linear-gradient(90deg, #305a78, #9ccbe8 30%, #ece2d5 50%, #9e4f2a 75%, #2b2119);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  body.main::before,
   body.main::after,
   .pill-body::before,
   .toast-card::before,

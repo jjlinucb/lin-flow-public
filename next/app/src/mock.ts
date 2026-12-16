@@ -56,6 +56,8 @@ const settings: Settings = {
   recordCalendarMeetings: false,
   notesModel: "qwen2.5:3b",
   ollamaHost: "http://127.0.0.1:11434",
+  // Kept in the browser so every preview page wears the skin the Settings page picked.
+  skin: previewSkin(),
 };
 
 const note: MeetingNote = { id: "N1", title: "Zoom Oct 2, 9:30 AM", createdAt: iso(300), endedAt: iso(240), durationSeconds: 3540, usedMicrophone: true, usedSystemAudio: true };
@@ -111,6 +113,13 @@ const detail: NoteDetail = {
   audioFormat: "mp3",
 };
 
+/** The preview's skin: `?skin=` on the address wins, so two tabs can show two skins side by
+ *  side; otherwise the one the Settings page or a jig last picked. */
+export function previewSkin(): string {
+  const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("skin");
+  return asked ?? localStorage.getItem("linflow-skin") ?? "current";
+}
+
 class Mock {
   private handlers: Handler[] = [];
   private navigators: ((to: string) => void)[] = [];
@@ -118,6 +127,12 @@ class Mock {
   private meter: number | undefined;
 
   constructor() {
+    // Another preview page picked a skin: tell this one, as the service tells every window.
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", (e) => {
+        if (e.key === "linflow-skin") this.emit({ type: "settingsChanged" });
+      });
+    }
     // The toast page has nothing to show until the service speaks, so the mock speaks first.
     if (typeof document !== "undefined" && document.body.classList.contains("toast")) {
       setTimeout(() => {
@@ -180,7 +195,7 @@ class Mock {
         return r([...history]);
       case "stats": {
         const words = history.reduce((n, e) => n + e.text.split(/\s+/).length, 0);
-        return r({ count: history.length, totalWords: words, wordsPerMinute: 142, streakDays: 2, caption: null } satisfies Stats);
+        return r({ count: history.length, totalWords: words, wordsPerMinute: 142, streakDays: 2 } satisfies Stats);
       }
       case "delete_entry":
         history.splice(history.findIndex((e) => e.id === a.id), 1);
@@ -230,7 +245,7 @@ class Mock {
         return r(undefined);
       case "settings_view":
         return r({
-          settings: { ...settings },
+          settings: { ...settings, skin: previewSkin() },
           hotkey: settings.hotkey,
           hotkeyLabel: "Right Option",
           hotkeyPresets: [["fn", "Fn"], ["rightOption", "Right Option"], ["rightCommand", "Right Command"], ["middleMouse", "Middle Mouse Button"]],
@@ -244,8 +259,11 @@ class Mock {
           logPath: "~/Library/Logs/Lin Flow/lin-flow.log",
           trusted: true,
         } satisfies SettingsView);
+      case "skin":
+        return r(previewSkin());
       case "set_settings":
         Object.assign(settings, a.settings);
+        localStorage.setItem("linflow-skin", settings.skin);
         this.emit({ type: "settingsChanged" });
         return r(undefined);
       case "set_hotkey":

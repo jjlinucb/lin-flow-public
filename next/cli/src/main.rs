@@ -454,10 +454,10 @@ fn notes_batch() {
 /// The sync's pure logic, one JSON request per line, answered as the Swift CLI's `sync-batch`.
 fn sync_batch() {
     use linflow_core::sync::dictionary::{self, Entry, Kind};
-    use linflow_core::sync::{totals, SyncConfig};
+    use linflow_core::sync::SyncConfig;
     use linflow_core::text::glossary::Replacement;
     use serde_json::{json, Value};
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::BTreeMap;
 
     fn entry_of(d: &Value) -> Entry {
         let mut e = if d["kind"].as_str() == Some("rule") {
@@ -478,22 +478,6 @@ fn sync_batch() {
     fn keyed(v: &Value) -> Option<BTreeMap<String, Entry>> {
         v.as_array().map(|rows| rows.iter().map(entry_of).map(|e| (e.id(), e)).collect())
     }
-    fn day_of(d: &Value) -> totals::DayTotal {
-        totals::DayTotal {
-            device: d["device"].as_str().unwrap_or("").into(),
-            day: d["day"].as_str().unwrap_or("").into(),
-            words: d["words"].as_i64().unwrap_or(0),
-            dictations: d["dictations"].as_i64().unwrap_or(0),
-            audio_seconds: d["audio_seconds"].as_f64().unwrap_or(0.0),
-        }
-    }
-    fn day_dict(r: &totals::DayTotal) -> Value {
-        json!({"device": r.device, "day": r.day, "words": r.words, "dictations": r.dictations, "audio_seconds": r.audio_seconds})
-    }
-    fn days(v: &Value) -> Vec<totals::DayTotal> {
-        v.as_array().map(|a| a.iter().map(day_of).collect()).unwrap_or_default()
-    }
-
     let stdin = io::stdin();
     let mut out = io::BufWriter::new(io::stdout().lock());
     for line in stdin.lock().lines() {
@@ -517,17 +501,6 @@ fn sync_batch() {
                     "taken": m.taken.iter().map(dict_of).collect::<Vec<_>>(),
                     "snapshot": m.snapshot.values().map(dict_of).collect::<Vec<_>>(),
                     "refused": m.refused_deletions,
-                })
-            }
-            "totals-plan" => {
-                let sent: HashMap<String, totals::DayTotal> = days(&req["sent"]).into_iter().map(|r| (r.day.clone(), r)).collect();
-                json!(totals::plan(&days(&req["local"]), &sent).iter().map(day_dict).collect::<Vec<_>>())
-            }
-            "totals-combine" => {
-                let c = totals::combine(&days(&req["remote"]), &days(&req["local"]), req["device"].as_str().unwrap_or(""), req["today"].as_str().unwrap_or(""));
-                json!({
-                    "words": c.words, "dictations": c.dictations, "audio_seconds": c.audio_seconds, "streak": c.streak_days,
-                    "breakdown": c.breakdown(), "devices": c.devices.iter().map(|d| json!([d.device, d.words, d.dictations])).collect::<Vec<_>>(),
                 })
             }
             "sync-config" => match SyncConfig::parse(req["text"].as_str().unwrap_or(""), "Mac") {

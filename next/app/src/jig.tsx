@@ -5,13 +5,42 @@
 
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { applySkin, SKINS } from "./skin";
 
 type Kind = "chat" | "main" | "pill";
 
 /** `root` puts the token on the page's root, where the color tokens are worked out. */
+/** `skin` marks a control whose start is the picked skin's value: left at its start, the jig takes
+ *  it off the page so the skin's own tokens (and their dark versions) decide. */
 type Control =
-  | { key: string; label: string; group: string; min: number; max: number; step: number; unit: string; start: number; before: number; root?: boolean }
-  | { key: string; label: string; group: string; options: [string, string][]; start: string; before: string; root?: boolean };
+  | { key: string; label: string; group: string; min: number; max: number; step: number; unit: string; start: number; before: number; root?: boolean; skin?: boolean }
+  | { key: string; label: string; group: string; options: [string, string][]; start: string; before: string; root?: boolean; skin?: boolean }
+  | { key: string; label: string; group: string; color: true; start: string; before: string; root?: boolean; skin?: boolean };
+
+/** Each skin's colors as styles.css holds them: the accent and tint as hue, strength and
+ *  brightness, the wash's five blobs, the ring's six stops, the deep band's two far colors and
+ *  the snow. Keep in step with the skin blocks in styles.css. */
+type Look = { ah: number; as: number; al: number; th: number; ts: number; wash: string[]; ring: string[]; deep: [string, string]; snow: number };
+const LOOKS: Record<string, Look> = {
+  current: { ah: 200, as: 82, al: 35, th: 209, ts: 20, wash: ["#ee9dda", "#94c3f6", "#9c92f1", "#ffd1a0", "#bfdbd4"], ring: ["#e4578e", "#ffd1a0", "#bfdbd4", "#94c3f6", "#9c92f1", "#ee9dda"], deep: ["#2b4bff", "#8a38f5"], snow: 0 },
+  holiday: { ah: 354, as: 70, al: 40, th: 150, ts: 16, wash: ["#f2a3ab", "#a6d6b6", "#f4d78c", "#f6c4bf", "#b8decb"], ring: ["#d0283e", "#f6ecd6", "#2e8a55", "#e8b949", "#f6ecd6", "#1d6b3f"], deep: ["#b3122e", "#1d6b3f"], snow: 0.75 },
+  linwud: { ah: 205, as: 43, al: 33, th: 28, ts: 24, wash: ["#9ccbe8", "#d6c9b9", "#9ccbe8", "#e3d8c9", "#d6c9b9"], ring: ["#9ccbe8", "#305a78", "#d6c9b9", "#9e4f2a", "#6a5a4a", "#ece2d5"], deep: ["#305a78", "#6a5a4a"], snow: 0 },
+};
+const WASH_NAMES = ["bottom left", "top right", "bottom", "top", "right edge"];
+
+/** The picked skin's colors, as controls. */
+const skinColors = (skin: string): Control[] => {
+  const k = LOOKS[skin] ?? LOOKS.current;
+  const c = LOOKS.current;
+  const g = "Skin colors · changes every screen";
+  return [
+    ...k.wash.map((v, i): Control => ({ group: g, key: `--wash-${i + 1}`, label: `Wash, ${WASH_NAMES[i]}`, color: true, start: v, before: c.wash[i], root: true, skin: true })),
+    ...k.ring.map((v, i): Control => ({ group: g, key: `ring-${i}`, label: `Glass ring, stop ${i + 1}`, color: true, start: v, before: c.ring[i], root: true, skin: true })),
+    { group: g, key: "--deep-a", label: "Buttons and numbers, middle", color: true, start: k.deep[0], before: c.deep[0], root: true, skin: true },
+    { group: g, key: "--deep-b", label: "Buttons and numbers, end", color: true, start: k.deep[1], before: c.deep[1], root: true, skin: true },
+    { group: g, key: "--snow-a", label: "Snow (Holiday)", min: 0, max: 1, step: 0.05, unit: "", start: k.snow, before: 0, root: true, skin: true },
+  ];
+};
 
 const SYSTEM = '-apple-system, system-ui, sans-serif';
 const ROUNDED = 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif';
@@ -21,13 +50,15 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 /** The whole app's look: the same controls in every jig, and one value each in styles.css, so the
  *  windows cannot drift apart (John, 2026-12-15: "the overall screen needs to be consistent").
  *  Only what the look was `before` differs by window. */
-const shared = (kind: Kind): Control[] => {
+const shared = (kind: Kind, skin: string): Control[] => {
   const b = kind === "main" ? { ah: 211, al: 50, th: 240, ts: 0, soft: 0.2, glass: 0.94 } : { ah: 211, al: 64, th: 240, ts: 4, soft: 0.55, glass: kind === "pill" ? 0.92 : 0.94 };
+  const k = LOOKS[skin] ?? LOOKS.current;
   return [
-    { group: "Whole app · changes every screen", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: 200, before: b.ah, root: true },
-    { group: "Whole app · changes every screen", key: "--accent-l", label: "Accent brightness", min: 30, max: 70, step: 1, unit: "%", start: 35, before: b.al, root: true },
-    { group: "Whole app · changes every screen", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
-    { group: "Whole app · changes every screen", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
+    { group: "Whole app · changes every screen", key: "--accent-h", label: "Accent color", min: 0, max: 360, step: 1, unit: "", start: k.ah, before: b.ah, root: true, skin: true },
+    { group: "Whole app · changes every screen", key: "--accent-s", label: "Accent strength", min: 0, max: 100, step: 1, unit: "%", start: k.as, before: 100, root: true, skin: true },
+    { group: "Whole app · changes every screen", key: "--accent-l", label: "Accent brightness", min: 25, max: 70, step: 1, unit: "%", start: k.al, before: b.al, root: true, skin: true },
+    { group: "Whole app · changes every screen", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: k.th, before: b.th, root: true, skin: true },
+    { group: "Whole app · changes every screen", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: k.ts, before: b.ts, root: true, skin: true },
     { group: "Whole app · changes every screen", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
     { group: "Whole app · changes every screen", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.69, before: b.glass, root: true },
     { group: "Whole app · changes every screen", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
@@ -68,12 +99,12 @@ const PILL: Control[] = [
   { group: "Pill", key: "--pill-gap", label: "Gap between parts", min: 2, max: 12, step: 1, unit: "px", start: 5, before: 7 },
   { group: "Pill", key: "--pill-button-l", label: "Button brightness", min: 15, max: 50, step: 1, unit: "%", start: 23, before: 30 },
 ];
-const MAIN_BEFORE_ONLY: Record<string, string> = { "--accent-s": "100%" };
+const MAIN_BEFORE_ONLY: Record<string, string> = {};
 
 /** The message spring: damping below 1 overshoots, at 1 and above it settles without a bounce. */
 const SPRING = { damping: { start: 0.92, before: 1 }, response: { start: 0.62, before: 0 } };
 /** Tokens the before view also needs that no control moves. */
-const BEFORE_ONLY: Record<string, string> = { "--accent-s": "100%" };
+const BEFORE_ONLY: Record<string, string> = {};
 
 /** A spring's position over time, as points from 0 to 1 that may pass 1 on the way. */
 function spring(damping: number, points = 40): number[] {
@@ -101,10 +132,31 @@ const easing = (damping: number) =>
 
 
 
+const controlsFor = (kind: Kind, skin: string) => [...shared(kind, skin), ...(kind === "chat" ? CHAT : kind === "main" ? MAIN : PILL), ...skinColors(skin)];
+
 function Jig({ kind }: { kind: Kind }) {
-  const CONTROLS = [...shared(kind), ...(kind === "chat" ? CHAT : kind === "main" ? MAIN : PILL)];
+  // The dev server has no service: the mock keeps the skin in the browser, so every preview page
+  // and every jig shares it.
+  const [skin, setSkinState] = useState(() => new URLSearchParams(location.search).get("skin") ?? localStorage.getItem("linflow-skin") ?? "current");
+  const CONTROLS = controlsFor(kind, skin);
   const chat = kind === "chat";
   const [values, setValues] = useState<Record<string, number | string>>(() => Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));
+  /** A new skin starts its colors over at that skin's values and keeps every other change. */
+  const pickSkin = (next: string) => {
+    setSkinState(next);
+    localStorage.setItem("linflow-skin", next);
+    // The address's `?skin=` wins in the mock, so it follows the pick or the page would put the
+    // old skin back the next time it reloads its settings.
+    const url = new URL(location.href);
+    if (url.searchParams.has("skin")) {
+      url.searchParams.set("skin", next);
+      history.replaceState(null, "", url);
+    }
+    applySkin(next);
+    const fresh = controlsFor(kind, next).filter((c) => c.skin);
+    setValues((v) => ({ ...v, ...Object.fromEntries(fresh.map((c) => [c.key, c.start])) }));
+  };
+  useEffect(() => applySkin(skin), []);
   const [damping, setDamping] = useState(SPRING.damping.start);
   const [response, setResponse] = useState(SPRING.response.start);
   const [before, setBefore] = useState(false);
@@ -124,23 +176,38 @@ function Jig({ kind }: { kind: Kind }) {
     const style = document.body.style;
     const root = document.documentElement.style;
     for (const c of CONTROLS) {
+      if (c.key.startsWith("ring-")) continue;
       const v = before ? c.before : values[c.key];
-      (c.root ? root : style).setProperty(c.key, "unit" in c ? `${v}${c.unit}` : String(v));
+      const target = c.root ? root : style;
+      if (c.skin && !before && v === c.start) target.removeProperty(c.key);
+      else target.setProperty(c.key, "unit" in c ? `${v}${c.unit}` : String(v));
+      if (c.key === "--deep-a" || c.key === "--deep-b") {
+        const glass = c.key.replace("--deep", "--glass-deep");
+        if (c.skin && !before && v === c.start) root.removeProperty(glass);
+        else root.setProperty(glass, String(v));
+      }
     }
+    // The ring is one gradient made of its stops, run back to the first so it loops.
+    const ring = CONTROLS.filter((c) => c.key.startsWith("ring-"));
+    const stops = ring.map((c) => String(before ? c.before : values[c.key]));
+    if (!before && ring.every((c) => values[c.key] === c.start)) root.removeProperty("--flow");
+    else root.setProperty("--flow", `linear-gradient(90deg, ${[...stops, stops[0]].join(", ")})`);
     for (const [k, v] of Object.entries(chat ? BEFORE_ONLY : MAIN_BEFORE_ONLY)) before ? root.setProperty(k, v) : root.removeProperty(k);
     if (!chat) return;
     for (const [k, v] of Object.entries(BEFORE_ONLY)) before ? style.setProperty(k, v) : style.removeProperty(k);
     style.setProperty("--cc-pop-ms", before ? "0ms" : `${Math.round(response * 1000)}ms`);
     style.setProperty("--cc-pop-ease", before ? "linear" : easing(damping));
-  }, [values, damping, response, before]);
+  }, [values, damping, response, before, skin]);
 
   const changed: string[] = [];
+  if (skin !== "current") changed.push(`Skin being tuned: ${skin}`);
   for (const c of CONTROLS) if (values[c.key] !== c.start) changed.push(`${c.label} (${c.key}): ${c.start} → ${"options" in c ? c.options.find((o) => o[1] === values[c.key])?.[0] : values[c.key]}${"unit" in c ? c.unit : ""}`);
   if (chat && damping !== SPRING.damping.start) changed.push(`Message spring damping: ${SPRING.damping.start} → ${damping}`);
   if (chat && response !== SPRING.response.start) changed.push(`Message spring response: ${SPRING.response.start}s → ${response}s`);
 
   const reset = () => {
     setValues(Object.fromEntries(CONTROLS.map((c) => [c.key, c.start])));
+    setBefore(false);
     setDamping(SPRING.damping.start);
     setResponse(SPRING.response.start);
   };
@@ -154,7 +221,7 @@ function Jig({ kind }: { kind: Kind }) {
   };
 
   const send = async () => {
-    const body = { at: new Date().toISOString(), kind, changed, values: chat ? { ...values, damping, response, ease: easing(damping) } : values };
+    const body = { at: new Date().toISOString(), kind, skin, changed, values: chat ? { ...values, damping, response, ease: easing(damping) } : values };
     try {
       const r = await fetch("/__jig", { method: "POST", body: JSON.stringify(body) });
       setSent(r.ok ? `Sent ${changed.length} change${changed.length === 1 ? "" : "s"}. Claude is applying them.` : "Could not send.");
@@ -197,13 +264,26 @@ function Jig({ kind }: { kind: Kind }) {
             </button>
             <button onClick={reset}>Reset all</button>
           </div>
+          <div class="jig-group">Skin</div>
+          <div class="jig-row jig-skins">
+            {SKINS.map((k) => (
+              <button key={k.id} class={skin === k.id ? "on" : ""} onClick={() => pickSkin(k.id)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
           {groups.map((g) => (
             <div key={g}>
               <div class="jig-group">{g}</div>
               {CONTROLS.filter((c) => c.group === g).map((c) => (
                 <label class="jig-row" key={c.key}>
                   <span class="jig-label">{c.label}</span>
-                  {"options" in c ? (
+                  {"color" in c ? (
+                    <>
+                      <input type="color" value={String(values[c.key])} onInput={(e) => setValues({ ...values, [c.key]: e.currentTarget.value })} />
+                      <span class="jig-value jig-hex">{values[c.key]}</span>
+                    </>
+                  ) : "options" in c ? (
                     <select value={String(values[c.key])} onChange={(e) => setValues({ ...values, [c.key]: e.currentTarget.value })}>
                       {c.options.map(([name, v]) => (
                         <option key={name} value={v}>
@@ -289,6 +369,9 @@ const CSS = `
 .jig-curve path { fill: none; stroke: #3c55c8; stroke-width: 1.5; }
 .jig-curve line { stroke: #c5c8d2; stroke-width: .6; stroke-dasharray: 2 2; }
 .jig-send { margin-top: 12px; }
+.jig-skins button { flex: 1; }
+.jig-row input[type=color] { flex: 1; min-width: 0; height: 22px; padding: 0; border: 1px solid #d5d8df; border-radius: 5px; background: none; }
+.jig-hex { flex: 0 0 62px; font-family: ui-monospace, monospace; font-size: 11px; }
 body.jig-stage { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(135deg, #8fa3c8, #e8e4dc 45%, #c9b8d8) !important; }
 .jig-stage.tracker #root { width: 320px; height: 460px; resize: both; overflow: hidden; border-radius: var(--cc-radius); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .jig-stage .tracker-panel { height: 100%; }

@@ -6,6 +6,7 @@ import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, onEvent, startDragging, type Phase, type StatusView } from "./api";
 import { Close, Mic } from "./icons";
+import { followSkin } from "./skin";
 import "./styles.css";
 
 const COLORS: Record<Phase, string> = {
@@ -141,6 +142,7 @@ function Pill() {
   );
 }
 
+followSkin();
 render(<Pill />, document.getElementById("root")!);
 
 // The design jig: the dev server only, and only when asked for with `?jig`.
