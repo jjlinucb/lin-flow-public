@@ -31,6 +31,8 @@
   --type: 1;
   --room: 1;
   --round: 1;
+  /* Panels and cards stop here however round the small controls get. */
+  --round-max: 14px;
   --bg: #ffffff;
   --sidebar: hsl(var(--tint-h) var(--tint-s) 93%);
   --selected: hsl(var(--tint-h) var(--tint-s) 84.5%);
@@ -162,6 +164,7 @@ button.link {
 
 input[type="text"],
 input[type="search"],
+input[type="number"],
 input:not([type]),
 textarea,
 select {
@@ -500,7 +503,7 @@ textarea {
 .note-row {
   padding: calc(8px * var(--room)) calc(12px * var(--room));
   cursor: pointer;
-  border-radius: calc(6px * var(--round));
+  border-radius: min(calc(6px * var(--round)), var(--round-max));
   margin: 0 calc(6px * var(--room));
   display: flex;
   align-items: center;
@@ -602,7 +605,7 @@ textarea {
 .box {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: calc(8px * var(--round));
+  border-radius: min(calc(8px * var(--round)), var(--round-max));
   padding: calc(8px * var(--room)) calc(10px * var(--room));
   overflow-y: auto;
   min-height: 0;
@@ -698,7 +701,7 @@ textarea {
   top: 28px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: calc(8px * var(--round));
+  border-radius: min(calc(8px * var(--round)), var(--round-max));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   padding: calc(4px * var(--room));
   z-index: 10;
@@ -740,9 +743,9 @@ textarea {
 }
 
 .group {
-  border-radius: calc(12px * var(--round));
+  border-radius: min(calc(12px * var(--round)), var(--round-max));
   background: var(--panel);
-  padding: 0 calc(14px * var(--room));
+  padding: 0 max(calc(14px * var(--room)), 12px);
 }
 
 .field {
@@ -750,7 +753,8 @@ textarea {
   align-items: center;
   gap: calc(12px * var(--room));
   padding: calc(11px * var(--room)) 0;
-  border-top: 1px solid var(--line);
+  /* Softer than the lines between sections: these only part the rows of one card. */
+  border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
 }
 
 .field:first-child {
@@ -1230,7 +1234,7 @@ button.sides:hover:not(:disabled) {
 
 .cal-row.now {
   background: color-mix(in srgb, var(--accent) 8%, var(--bg));
-  border-radius: calc(8px * var(--round));
+  border-radius: min(calc(8px * var(--round)), var(--round-max));
   border-top-color: transparent;
 }
 
@@ -1472,8 +1476,7 @@ body.main::after {
 
 /* The ring: the band as a hairline around each piece of glass, running slowly. */
 .pill-body,
-.toast-card,
-.nav {
+.toast-card {
   position: relative;
 }
 
@@ -1507,7 +1510,7 @@ body.main::after {
     color-mix(in srgb, color-mix(in srgb, #8a38f5 var(--flow-fill), var(--accent)) calc(var(--cc-mine-fill) * 100%), transparent));
 }
 
-/* The deep band: main buttons, the numbers, and a bar on the chosen section. */
+/* The deep band: main buttons, the numbers, and a faint lead-in on the chosen section. */
 button.primary,
 button.primary:hover:not(:disabled) {
   background: var(--deep);
@@ -1525,16 +1528,6 @@ button.primary:hover:not(:disabled) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--deep-2) 16%, var(--selected)), var(--selected));
 }
 
-.nav.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 22%;
-  bottom: 22%;
-  width: 3px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--accent), var(--deep-2), var(--deep-3));
-}
 
 @media (prefers-reduced-motion: reduce) {
   body.main::after,
