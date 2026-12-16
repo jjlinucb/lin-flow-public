@@ -29,7 +29,7 @@ const shared = (kind: Kind): Control[] => {
     { group: "Whole app · changes every screen", key: "--tint-h", label: "Tint color", min: 0, max: 360, step: 1, unit: "", start: 209, before: b.th, root: true },
     { group: "Whole app · changes every screen", key: "--tint-s", label: "Tint strength", min: 0, max: 40, step: 1, unit: "%", start: 20, before: b.ts, root: true },
     { group: "Whole app · changes every screen", key: "--soft", label: "Secondary text strength", min: 0.3, max: 1, step: 0.02, unit: "", start: 1, before: b.soft, root: true },
-    { group: "Whole app · changes every screen", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.84, before: b.glass, root: true },
+    { group: "Whole app · changes every screen", key: "--glass-a", label: "Floating glass darkness", min: 0.55, max: 1, step: 0.01, unit: "", start: 0.69, before: b.glass, root: true },
     { group: "Whole app · changes every screen", key: "--head-font", label: "Heading font", options: [["Rounded", ROUNDED], ["System", SYSTEM], ["Serif", SERIF], ["Mono", MONO]], start: ROUNDED, before: SYSTEM, root: true },
     { group: "Flow · changes every screen", key: "--flow-wash", label: "Color wash on the main window", min: 0, max: 1, step: 0.05, unit: "", start: 0.45, before: 0, root: true },
     { group: "Flow · changes every screen", key: "--flow-edge", label: "Color ring on the glass", min: 0, max: 1, step: 0.05, unit: "", start: 0.75, before: 0, root: true },
@@ -40,16 +40,16 @@ const shared = (kind: Kind): Control[] => {
 
 /** `start` is what styles.css holds now; `before` is the panel as it shipped on 2026-12-15. */
 const CHAT: Control[] = [
-  { group: "Panel", key: "--cc-radius", label: "Panel corners", min: 0, max: 28, step: 1, unit: "px", start: 12, before: 12 },
-  { group: "Panel", key: "--cc-pad", label: "Room around things", min: 6, max: 24, step: 1, unit: "px", start: 6, before: 10 },
-  { group: "Type", key: "--cc-size", label: "Text size", min: 11, max: 17, step: 0.5, unit: "px", start: 11, before: 12.5 },
+  { group: "Panel", key: "--cc-radius", label: "Panel corners", min: 0, max: 28, step: 1, unit: "px", start: 10, before: 12 },
+  { group: "Panel", key: "--cc-pad", label: "Room around things", min: 6, max: 24, step: 1, unit: "px", start: 12, before: 10 },
+  { group: "Type", key: "--cc-size", label: "Text size", min: 11, max: 17, step: 0.5, unit: "px", start: 12, before: 12.5 },
   { group: "Type", key: "--cc-leading", label: "Line spacing", min: 1.2, max: 1.8, step: 0.05, unit: "", start: 1.2, before: 1.45 },
   { group: "Panel", key: "--cc-seam", label: "Header seam glow", min: 0, max: 1, step: 0.05, unit: "", start: 1, before: 0 },
-  { group: "Messages", key: "--cc-answer-fill", label: "Answer bubble fill", min: 0, max: 0.2, step: 0.01, unit: "", start: 0.08, before: 0.09 },
-  { group: "Messages", key: "--cc-mine-fill", label: "My question fill", min: 0.3, max: 1, step: 0.05, unit: "", start: 0.8, before: 0.85 },
+  { group: "Messages", key: "--cc-answer-fill", label: "Answer bubble fill", min: 0, max: 0.2, step: 0.01, unit: "", start: 0.05, before: 0.09 },
+  { group: "Messages", key: "--cc-mine-fill", label: "My question fill", min: 0.3, max: 1, step: 0.05, unit: "", start: 0.5, before: 0.85 },
   { group: "Messages", key: "--cc-bubble-radius", label: "Bubble corners", min: 4, max: 22, step: 1, unit: "px", start: 17, before: 12 },
-  { group: "Buttons and box", key: "--cc-chip-radius", label: "Button corners", min: 4, max: 18, step: 1, unit: "px", start: 13, before: 12 },
-  { group: "Buttons and box", key: "--cc-input-pad", label: "Question box height", min: 5, max: 14, step: 1, unit: "px", start: 5, before: 7 },
+  { group: "Buttons and box", key: "--cc-chip-radius", label: "Button corners", min: 4, max: 18, step: 1, unit: "px", start: 10, before: 12 },
+  { group: "Buttons and box", key: "--cc-input-pad", label: "Question box height", min: 5, max: 14, step: 1, unit: "px", start: 7, before: 7 },
   { group: "Motion", key: "--cc-pulse", label: "Recording dot pulse", min: 0, max: 10, step: 1, unit: "px", start: 5, before: 0 },
 ];
 

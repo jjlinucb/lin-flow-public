@@ -13,7 +13,7 @@
   --soft: 1;
   --muted-l: calc((1 - var(--soft)) * 62.5%);
   /* The dark glass of everything that floats: the pill, the toasts and the call panel. */
-  --glass-a: 0.84;
+  --glass-a: 0.69;
   --glass: hsl(var(--tint-h) var(--tint-s) 11% / var(--glass-a));
   --line-l: 78%;
   --head-font: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
@@ -974,16 +974,16 @@ body.tracker {
   --cc-accent-s: var(--accent-s);
   --cc-accent-l: var(--accent-l);
   --cc-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
-  --cc-radius: 12px;
-  --cc-pad: 6px;
-  --cc-size: 11px;
+  --cc-radius: 10px;
+  --cc-pad: 12px;
+  --cc-size: 12px;
   --cc-leading: 1.2;
   --cc-seam: 1;
-  --cc-answer-fill: 0.08;
+  --cc-answer-fill: 0.05;
   --cc-bubble-radius: 17px;
-  --cc-mine-fill: 0.8;
-  --cc-chip-radius: 13px;
-  --cc-input-pad: 5px;
+  --cc-mine-fill: 0.5;
+  --cc-chip-radius: 10px;
+  --cc-input-pad: 7px;
   --cc-pop-ms: 620ms;
   --cc-pop-ease: linear(0.000, 0.027, 0.093, 0.180, 0.276, 0.373, 0.466, 0.551, 0.627, 0.694, 0.752, 0.800, 0.841, 0.875, 0.902, 0.924, 0.942, 0.956, 0.967, 0.976, 0.983, 0.988, 0.991, 0.994, 0.996, 0.998, 0.999, 1.000, 1.000, 1.000, 1.001, 1.001, 1.001, 1.001, 1.001, 1.001, 1.000, 1.000, 1.000, 1.000, 1.000);
   --cc-pulse: 5px;
