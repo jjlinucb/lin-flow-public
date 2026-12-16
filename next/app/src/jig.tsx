@@ -145,6 +145,13 @@ function Jig({ kind }: { kind: Kind }) {
   const pickSkin = (next: string) => {
     setSkinState(next);
     localStorage.setItem("linflow-skin", next);
+    // The address's `?skin=` wins in the mock, so it follows the pick or the page would put the
+    // old skin back the next time it reloads its settings.
+    const url = new URL(location.href);
+    if (url.searchParams.has("skin")) {
+      url.searchParams.set("skin", next);
+      history.replaceState(null, "", url);
+    }
     applySkin(next);
     const fresh = controlsFor(kind, next).filter((c) => c.skin);
     setValues((v) => ({ ...v, ...Object.fromEntries(fresh.map((c) => [c.key, c.start])) }));

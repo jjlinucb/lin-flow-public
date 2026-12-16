@@ -46,17 +46,28 @@ impl Sync {
         self.status.lock().unwrap().clone()
     }
 
+    /// Tells the window only when the line changes: the off line is set again every ten minutes.
     fn set_status(&self, text: String) {
-        *self.status.lock().unwrap() = text.clone();
+        let mut status = self.status.lock().unwrap();
+        if *status == text {
+            return;
+        }
+        *status = text.clone();
+        drop(status);
         self.ctx.emit(Event::Sync { status: text });
     }
 
     fn run(&self) {
         let (config, problem) = SyncConfig::read(&self.ctx.data_dir.join(FILE_NAME), &device_name());
-        if let Some(p) = problem {
-            self.set_status(format!("Off: {p}"));
-        }
-        let Some(config) = config else { return };
+        let Some(config) = config else {
+            // No file is the normal state of a computer that was never set up; a file taken away
+            // turns the line in Settings back to off instead of leaving the last "On as".
+            self.set_status(match problem {
+                Some(p) => format!("Off: {p}"),
+                None => "Off: no sync.env in the data folder.".into(),
+            });
+            return;
+        };
         let now = chrono::Utc::now();
         match dictionary::sync(&config, &Files::in_dir(&self.ctx.data_dir), self.ctx.net.as_ref(), now) {
             Ok(report) => {
