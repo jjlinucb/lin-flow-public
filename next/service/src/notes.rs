@@ -619,11 +619,18 @@ pub fn notes_folder(setting: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     let path = match setting.strip_prefix("~/") {
-        Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME")?).join(rest),
-        None if setting == "~" => std::path::PathBuf::from(std::env::var_os("HOME")?),
+        Some(rest) => home()?.join(rest),
+        None if setting == "~" => home()?,
         None => std::path::PathBuf::from(setting),
     };
     (path.is_absolute() && path.is_dir()).then_some(path)
+}
+
+/// What `~` stands for: HOME, or on Windows the user profile, which is set for every app (HOME
+/// there is only what a shell chose to set).
+fn home() -> Option<std::path::PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(name).map(std::path::PathBuf::from)
 }
 
 #[cfg(test)]
@@ -640,7 +647,7 @@ mod tests {
 
     #[test]
     fn the_notes_folder_is_a_real_folder_or_nothing() {
-        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+        let home = home().unwrap();
         assert_eq!(notes_folder(""), None);
         assert_eq!(notes_folder("  "), None);
         assert_eq!(notes_folder("~"), Some(home.clone()));
