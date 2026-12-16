@@ -40,7 +40,7 @@ const shared = (kind: Kind): Control[] => {
 
 /** `start` is what styles.css holds now; `before` is the panel as it shipped on 2026-12-15. */
 const CHAT: Control[] = [
-  { group: "Panel", key: "--cc-radius", label: "Panel corners", min: 0, max: 28, step: 1, unit: "px", start: 23, before: 12 },
+  { group: "Panel", key: "--cc-radius", label: "Panel corners", min: 0, max: 28, step: 1, unit: "px", start: 12, before: 12 },
   { group: "Panel", key: "--cc-pad", label: "Room around things", min: 6, max: 24, step: 1, unit: "px", start: 6, before: 10 },
   { group: "Type", key: "--cc-size", label: "Text size", min: 11, max: 17, step: 0.5, unit: "px", start: 11, before: 12.5 },
   { group: "Type", key: "--cc-leading", label: "Line spacing", min: 1.2, max: 1.8, step: 0.05, unit: "", start: 1.2, before: 1.45 },

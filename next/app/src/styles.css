@@ -974,7 +974,7 @@ body.tracker {
   --cc-accent-s: var(--accent-s);
   --cc-accent-l: var(--accent-l);
   --cc-accent: hsl(var(--accent-h) var(--accent-s) var(--accent-l));
-  --cc-radius: 23px;
+  --cc-radius: 12px;
   --cc-pad: 6px;
   --cc-size: 11px;
   --cc-leading: 1.2;
