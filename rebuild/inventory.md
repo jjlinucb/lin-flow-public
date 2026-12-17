@@ -176,7 +176,7 @@ John's 1,219 real dictations are a further check that runs in place and is never
 
 | Feature | Where | Next |
 |---|---|---|
-| Shared word totals in Supabase, counts only | Both | Done, oracle-checked |
+| Shared word totals in Supabase, counts only | Both | Removed 2026-12-16 |
 | One dictionary on all three computers, deletions included | Both | Done, oracle-checked, now a law |
 | Sync every 10 minutes and after a dictation | Both | Built |
 | A mass deletion refused as an accident | Both | Done |

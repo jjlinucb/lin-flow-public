@@ -1,7 +1,8 @@
-// Settings, in the groups the Mac app uses: Dictation, Notetaker, Shared totals, App.
+// Settings, in the groups the Mac app uses: Dictation, Notetaker, Skin, App.
 
 import { useEffect, useState } from "preact/hooks";
 import { call, type Settings as S, type SettingsView, type UpdateView } from "../api";
+import { SKINS } from "../skin";
 
 export function Settings({ view, recorded, onChange, onError }: { view: SettingsView | null; recorded: { raw?: string | null; label?: string | null } | null; onChange: (s: S) => void; onError: (e: string) => void }) {
   const [recording, setRecording] = useState(false);
@@ -149,13 +150,16 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
           </div>
         </div>
 
-        <h2>Shared totals</h2>
+        <h2>Skin</h2>
         <div class="group">
-          <div class="field">
-            <span class="label">Status</span>
-            <span class="muted" style={{ textAlign: "right", maxWidth: 420 }}>
-              {view.syncStatus}
-            </span>
+          <div class="skins" role="radiogroup" aria-label="Skin">
+            {SKINS.map((k) => (
+              <button key={k.id} role="radio" aria-checked={(s.skin || "current") === k.id} class={`skin-card${(s.skin || "current") === k.id ? " on" : ""}`} data-skin-preview={k.id} onClick={() => set("skin", k.id)}>
+                <span class="skin-swatch" />
+                <span class="skin-name">{k.name}</span>
+                <span class="help">{k.note}</span>
+              </button>
+            ))}
           </div>
         </div>
 

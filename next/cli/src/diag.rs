@@ -208,12 +208,6 @@ pub fn doctor(args: &[String]) {
         (Some(_), true) => line(true, "Ollama", format!("not answering at {}, so running notes use Claude", settings.ollama_host)),
         (Some(why), false) => line(false, "Ollama", format!("{why} Nothing can write notes or summaries")),
     }
-    let sync = std::fs::read_to_string(dir.join(linflow_core::sync::FILE_NAME)).ok();
-    match sync.as_deref().map(|t| linflow_core::sync::SyncConfig::parse(t, "this computer")) {
-        None => line(true, "sync", "off: no sync.env in the data folder".into()),
-        Some((Some(c), _)) => line(true, "sync", format!("on as {}", c.device)),
-        Some((None, problem)) => line(false, "sync", problem.unwrap_or_else(|| "sync.env does not read".into())),
-    }
     let trusted = linflow_platform::trusted(false);
     line(trusted, "Accessibility", if trusted { "granted".into() } else { "not granted. The talk key, pasting and learning from edits need it".into() });
     line(true, "default microphone", linflow_platform::mic::default_input_name().unwrap_or_else(|| "none".into()));

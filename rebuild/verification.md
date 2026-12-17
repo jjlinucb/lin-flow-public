@@ -27,7 +27,7 @@ What none of these can reach is listed at the end: the parts that need a person 
 | Laws of the text pipeline and sync | `cargo test -p linflow-core --test laws`, and after a change to either, the same with `PROPTEST_CASES=30000` and `--release` | 18 pass. Three deep sweeps of 30,000 cases a law, clean (10-02) |
 | Learning from edits | `python3 next/oracle/notes_oracle.py` covers the learner's ops. Unit tests in `core/src/learn.rs` | 0 disagreements |
 | Notes: regions, echo, segmenter, running-notes checks, summary merge | `python3 next/oracle/notes_oracle.py --real` | 3,000 generated and 568 from John's meetings, 0 disagreements (10-02) |
-| Shared dictionary and totals | `python3 next/oracle/sync_oracle.py` and the sync law | 20,000 requests, 0 disagreements. Law: 2,000 random histories on three computers (10-02) |
+| Shared dictionary and totals | `python3 next/oracle/sync_oracle.py` and the sync law | 20,000 requests, 0 disagreements. Law: 2,000 random histories on three computers (10-02) (retired 2026-12-16 with the sync) |
 | Speech engines | `python3 next/oracle/engine_oracle.py` | 22 of 22 clips identical, including a 48 s joined clip |
 | Engine speed | `next/target/release/linflow bench scripts/testdata/test.wav` | 0.15 s Parakeet, about 1.3 s Whisper turbo on the M1 Pro |
 | Dictation end to end, no hardware | `linflow service-test scripts/testdata/test.wav` | Transcribed in 0.17 s, one history row, in a temp folder |
@@ -54,7 +54,7 @@ checked with its `clean-batch`.
 | G1 | An ordinary English word never becomes a name. Its letters never change | With exception E2 | |
 | L1 | The learner never binds an everyday word by itself. A name spelled another way is the one exception | Yes | |
 | I1 | Cleaning a text twice gives the same result as cleaning it once | With exceptions E3 | |
-| S1 | Every computer ends with the same dictionary after a sync, deletions included | Yes, after fix F1 | |
+| S1 | Every computer ends with the same dictionary after a sync, deletions included | Yes, after fix F1 | Retired 2026-12-16 with the sync |
 
 ### Exceptions: John decides each
 

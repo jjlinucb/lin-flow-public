@@ -74,19 +74,9 @@ Lin Flow opens its window at launch (turn that off in Settings). Closing the win
 
 The first time you record a meeting with system audio on, macOS asks for "System Audio Recording". No screen recording permission is involved; only audio is captured.
 
-## Shared word totals
+## No sync
 
-Optional and off by default. Turned on, the Dictation total counts every computer you dictate on instead of each one keeping its own. The day streak counts a day dictated anywhere, and words per minute stays per computer.
-
-Only counts leave the machine: for each day, the computer's name, the date, and the words, dictations and seconds of audio on it. What you said, the audio, the dictionary and app names stay local. The counts go to one table in a Supabase project you own. Create it by running `scripts/sync-schema.sql` in that project's SQL editor, then put a `sync.env` file in the data folder:
-
-```
-SUPABASE_URL=https://<your project>.supabase.co
-SUPABASE_KEY=<the project's publishable key>
-DEVICE=<a name for this computer>
-```
-
-The app reads it at the next dictation. A secret key is refused. Settings > Shared totals shows what it last did, and Sync now sends and reads straight away. Delete `sync.env` to turn it off.
+Everything stays on the Mac, the dictionary included (`vocab.txt` and `replacements.txt` in the data folder). The shared word totals and the shared dictionary that once went through Supabase were removed on 2026-12-16, when Lin Flow became Mac only.
 
 ## Command line
 
@@ -104,7 +94,7 @@ linflow models                                  # installed and downloadable mod
 linflow download large-v3-turbo-q8_0
 linflow clean "um so lend flow should uh work"  # cleanup pass only
 linflow paste "text"                            # paste into the focused app the way dictation does
-linflow selftest                                # 528 checks: cleanup, matcher, learning, notes, audio helpers, shared totals
+linflow selftest                                # 528 checks: cleanup, matcher, learning, notes, audio helpers
 linflow notes-test recording.wav                # stream a file through the live meeting transcriber
 linflow notes-transcribe <note id> --save       # rebuild a note's transcript from its saved audio
 linflow notes-repair [file.wav]                 # fix a WAV cut short by a crash, or close unfinished notes
