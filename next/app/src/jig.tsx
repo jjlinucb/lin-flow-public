@@ -24,7 +24,7 @@ type Look = { ah: number; as: number; al: number; th: number; ts: number; wash: 
 const LOOKS: Record<string, Look> = {
   current: { ah: 200, as: 82, al: 35, th: 209, ts: 20, wash: ["#ee9dda", "#94c3f6", "#9c92f1", "#ffd1a0", "#bfdbd4"], ring: ["#e4578e", "#ffd1a0", "#bfdbd4", "#94c3f6", "#9c92f1", "#ee9dda"], deep: ["#2b4bff", "#8a38f5"], snow: 0 },
   holiday: { ah: 354, as: 70, al: 40, th: 150, ts: 16, wash: ["#f2a3ab", "#a6d6b6", "#f4d78c", "#f6c4bf", "#b8decb"], ring: ["#d0283e", "#f6ecd6", "#2e8a55", "#e8b949", "#f6ecd6", "#1d6b3f"], deep: ["#b3122e", "#1d6b3f"], snow: 0.75 },
-  linwud: { ah: 205, as: 43, al: 33, th: 28, ts: 24, wash: ["#9ccbe8", "#d6c9b9", "#9ccbe8", "#e3d8c9", "#d6c9b9"], ring: ["#9ccbe8", "#305a78", "#d6c9b9", "#9e4f2a", "#6a5a4a", "#ece2d5"], deep: ["#305a78", "#6a5a4a"], snow: 0 },
+  linwud: { ah: 207, as: 56, al: 39, th: 35, ts: 16, wash: ["#7bc0e5", "#cbc5be", "#7bc0e5", "#dbd7d0", "#cbc5be"], ring: ["#7bc0e5", "#2c699b", "#cbc5be", "#a5462c", "#635345", "#eeebe7"], deep: ["#2c699b", "#635345"], snow: 0 },
 };
 const WASH_NAMES = ["bottom left", "top right", "bottom", "top", "right edge"];
 
