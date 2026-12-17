@@ -1621,6 +1621,12 @@ button.primary:hover:not(:disabled) {
   --state-on: linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 50%), linear-gradient(180deg, #bd5032, #8d3c25);
 }
 
+/* A meeting being recorded shows the same rust as the pill, beside Notetaker and on the note. */
+:root[data-skin="linwud"] .nav .dot,
+:root[data-skin="linwud"] .rec-dot {
+  background: var(--state-recording);
+}
+
 @media (prefers-color-scheme: dark) {
   :root[data-skin="holiday"] {
     --deep-a: #ff6b7f;
