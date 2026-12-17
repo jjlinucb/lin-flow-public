@@ -75,6 +75,8 @@ it ships one build to every computer, and John wants each computer to build its 
 
 ### The shared dictionary and totals
 
+Removed 2026-12-16 with Supabase: the dictionary is local to the Mac.
+
 Plain HTTPS to Supabase's REST API through `ureq`, with the system's own TLS, Security on the Mac and
 SChannel on Windows, so nothing in C is compiled. The merge is pure Rust in the core, checked
 against the Swift app's and by the sync law.

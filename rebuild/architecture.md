@@ -35,12 +35,12 @@ That is most of Lin Flow:
 | `hotkey` | What the talk key is, what fires it and what is swallowed, and recording a new one |
 | `audio`, `wav` | Resampling, levels, cutting long audio at quiet points, the crash-safe WAV and its repair |
 | `notes`, `meeting` | Note folders, speech regions, echo removal, the live segmenter, running notes and their checks, the summary merge, the recap, call detection |
-| `sync` | The shared dictionary's merge and the totals, as requests over a `Transport` |
+| ~~`sync`~~ | The shared dictionary's merge and the totals, as requests over a `Transport`. Removed 2026-12-16 with Supabase: the dictionary is local to the Mac. |
 | `llm`, `net` | Claude and Ollama clients and prompts, over the same `Transport` |
 | `repair` | The stuck-audio fix scripts for each system |
 
 The network goes through a `Transport` trait, so tests answer with a fake table and never reach
-Supabase. The laws in `core/tests/laws.rs` run the real sync against such a fake.
+Supabase. (The sync and its laws were removed on 2026-12-16.)
 
 ## The shells
 
@@ -78,7 +78,7 @@ owns these threads:
 | `linflow.running-notes` | Notes every minute while a meeting records |
 | `linflow.transcribe`, `linflow.summary` | The whole-file pass after a meeting, summaries, recaps, questions |
 | `linflow.detect` | Call apps on the microphone, a call ending, a silent side |
-| `linflow.sync` | The shared dictionary and totals every 10 minutes |
+| ~~`linflow.sync`~~ | The shared dictionary and totals every 10 minutes. Removed 2026-12-16 with Supabase: the dictionary is local to the Mac. |
 | `linflow.model` | Loading and downloading speech models |
 
 It reports through one stream of events: state, level, dictated, history changed, toasts, note

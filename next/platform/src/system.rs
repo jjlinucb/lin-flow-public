@@ -1,18 +1,4 @@
-//! Two small facts about the computer: its name, and the free space on the disk under a folder.
-
-/// This computer's name: the host name without the Mac's ".local".
-pub fn computer_name() -> String {
-    #[cfg(unix)]
-    {
-        let mut buf = [0u8; 256];
-        if unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) } == 0 {
-            let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-            let name = String::from_utf8_lossy(&buf[..end]).to_string();
-            return name.trim_end_matches(".local").to_string();
-        }
-    }
-    "this computer".into()
-}
+//! A small fact about the computer: the free space on the disk under a folder.
 
 /// Bytes free to this user on the disk holding `path`, which is created first if missing.
 pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
@@ -32,8 +18,7 @@ mod imp {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_temp_folder_has_room_and_the_computer_a_name() {
+    fn the_temp_folder_has_room() {
         assert!(super::free_bytes(&std::env::temp_dir()).is_some_and(|b| b > 0));
-        assert!(!super::computer_name().is_empty());
     }
 }
