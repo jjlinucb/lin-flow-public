@@ -70,7 +70,6 @@ function App() {
           loadDict();
           break;
         case "settingsChanged":
-        case "sync":
           loadView();
           loadStatus();
           break;

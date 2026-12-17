@@ -48,8 +48,8 @@ PROJECT = ("Lin Flow is John's dictation app, on his Mac only. The app in use is
            "the running service (next/service), a CLI (next/cli) and a Tauri window in TypeScript "
            "(next/app). The retired Swift app is in Sources/. Hold a talk key, speak, and the cleaned "
            "text is pasted where the cursor is. It also records meetings with a call tracker tied to "
-           "the calendar, learns from the fixes John makes after a paste, and syncs its dictionary and "
-           "daily word counts through Supabase.")
+           "the calendar, and learns from the fixes John makes after a paste. Its dictionary is local "
+           "to the Mac (vocab.txt, replacements.txt); nothing syncs since 2026-12-16.")
 
 # Checks that only a person at a real computer can make. `when` says what makes one necessary.
 LIVE = [
@@ -65,8 +65,6 @@ LIVE = [
      "the Mac dashboard window, its SwiftUI views, Settings, the menu bar menu, the pill"),
     ("live:mac-install", "Mac", "Install with next/scripts/mac-build.sh --install and confirm the grants and the Fn tap survive",
      "the Mac build and install: mac-build.sh, signing, tauri.conf.json, Cargo.toml, the app crate"),
-    ("live:shared-dictionary", "Mac", "Add a word in the Dictionary, then look for its row in Supabase within ten minutes",
-     "the shared dictionary: next/core/src/sync/dictionary.rs, vocab.txt, replacements.txt, dictionary-sync.json, dictionary-schema.sql"),
 ]
 
 

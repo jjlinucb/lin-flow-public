@@ -19,7 +19,6 @@ fn usage() -> ! {
   linflow ask <note id> <question>              ask Claude about a saved meeting; saves nothing
   linflow summarize <transcript.jsonl|txt> [--recap]   Claude once a key is saved, else Ollama
   linflow notes-batch         notetaker logic requests in as JSON lines, answers out
-  linflow sync-batch          sync logic requests in as JSON lines, answers out
   linflow platform-check      what the OS layer sees, read only: no microphone, no keys, no paste
   linflow service-test <audio> [--model <id>]   one dictation through the app's own path, headless:
                               a temp data folder, no talk key, no microphone, no paste, no sounds
@@ -81,7 +80,6 @@ fn main() {
         "ask" => cmd_ask(&args),
         "summarize" => cmd_summarize(&args),
         "notes-batch" => notes_batch(),
-        "sync-batch" => sync_batch(),
         "platform-check" => platform_check(),
         "service-test" => service_test(&args),
         "download" => diag::download(&args),
@@ -445,68 +443,6 @@ fn notes_batch() {
             }
             "split" => json!(summary::split(&s("text"), n("max", 100))),
             "tail" => json!(summary::tail(&s("text"), n("max", 100))),
-            _ => Value::Null,
-        };
-        writeln!(out, "{}", json!({ "out": answer })).unwrap();
-    }
-}
-
-/// The sync's pure logic, one JSON request per line, answered as the Swift CLI's `sync-batch`.
-fn sync_batch() {
-    use linflow_core::sync::dictionary::{self, Entry, Kind};
-    use linflow_core::sync::SyncConfig;
-    use linflow_core::text::glossary::Replacement;
-    use serde_json::{json, Value};
-    use std::collections::BTreeMap;
-
-    fn entry_of(d: &Value) -> Entry {
-        let mut e = if d["kind"].as_str() == Some("rule") {
-            Entry::rule(&Replacement { from: d["text"].as_str().unwrap_or("").into(), to: d["target"].as_str().unwrap_or("").into(), learned: false })
-        } else {
-            let mut e = Entry::term(d["text"].as_str().unwrap_or(""));
-            e.target = d["target"].as_str().unwrap_or("").into();
-            e
-        };
-        e.learned = d["learned"].as_bool().unwrap_or(false);
-        e.deleted = d["deleted"].as_bool().unwrap_or(false);
-        e.updated_at = d["updated_at"].as_str().unwrap_or("").into();
-        e
-    }
-    fn dict_of(e: &Entry) -> Value {
-        json!({"kind": if e.kind == Kind::Term { "term" } else { "rule" }, "text": e.text, "target": e.target, "learned": e.learned, "deleted": e.deleted, "updated_at": e.updated_at})
-    }
-    fn keyed(v: &Value) -> Option<BTreeMap<String, Entry>> {
-        v.as_array().map(|rows| rows.iter().map(entry_of).map(|e| (e.id(), e)).collect())
-    }
-    let stdin = io::stdin();
-    let mut out = io::BufWriter::new(io::stdout().lock());
-    for line in stdin.lock().lines() {
-        let line = line.expect("stdin");
-        let Ok(req) = serde_json::from_str::<Value>(&line) else { continue };
-        let answer = match req["op"].as_str().unwrap_or("") {
-            "dict-merge" => {
-                let terms: Option<Vec<String>> = req["terms"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
-                let rules: Option<Vec<Replacement>> = req["rules"].as_array().map(|a| {
-                    a.iter()
-                        .map(|r| Replacement { from: r["from"].as_str().unwrap_or("").into(), to: r["to"].as_str().unwrap_or("").into(), learned: r["learned"].as_bool().unwrap_or(false) })
-                        .collect()
-                });
-                let snapshot = keyed(&req["snapshot"]);
-                let remote = keyed(&req["remote"]).unwrap_or_default();
-                let m = dictionary::merge(terms.as_deref(), rules.as_deref(), snapshot.as_ref(), &remote);
-                json!({
-                    "terms": m.terms,
-                    "rules": m.rules.iter().map(|r| json!({"from": r.from, "to": r.to, "learned": r.learned})).collect::<Vec<_>>(),
-                    "upload": m.upload.iter().map(dict_of).collect::<Vec<_>>(),
-                    "taken": m.taken.iter().map(dict_of).collect::<Vec<_>>(),
-                    "snapshot": m.snapshot.values().map(dict_of).collect::<Vec<_>>(),
-                    "refused": m.refused_deletions,
-                })
-            }
-            "sync-config" => match SyncConfig::parse(req["text"].as_str().unwrap_or(""), "Mac") {
-                (Some(c), _) => json!({"url": c.url, "key": c.key, "device": c.device}),
-                (None, problem) => json!({"problem": problem.unwrap_or_default()}),
-            },
             _ => Value::Null,
         };
         writeln!(out, "{}", json!({ "out": answer })).unwrap();

@@ -47,8 +47,8 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = &str> {
     text.split(['\n', '\u{B}', '\u{C}', '\r', '\u{85}', '\u{2028}', '\u{2029}']).filter(|l| !l.is_empty())
 }
 
-/// The terms a `vocab.txt` holds, with no fallback: the shared dictionary has to tell an
-/// emptied list from one never written.
+/// The terms a `vocab.txt` holds, with no fallback, so an emptied list reads apart from one
+/// never written.
 pub fn parse_terms(text: &str) -> Vec<String> {
     lines(text).map(trim_ws).filter(|s| !s.is_empty() && !s.starts_with('#')).map(str::to_string).collect()
 }

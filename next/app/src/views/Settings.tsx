@@ -1,4 +1,4 @@
-// Settings, in the groups the Mac app uses: Dictation, Notetaker, Shared dictionary, App.
+// Settings, in the groups the Mac app uses: Dictation, Notetaker, Skin, App.
 
 import { useEffect, useState } from "preact/hooks";
 import { call, type Settings as S, type SettingsView } from "../api";
@@ -146,16 +146,6 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
               <span class="help">Ollama, for running notes, the call tracker, summaries and Ask, without sending anything off this computer.</span>
             </span>
             <input value={s.notesModel} style={{ width: 120 }} onChange={(e) => set("notesModel", e.currentTarget.value.trim())} />
-          </div>
-        </div>
-
-        <h2>Shared dictionary</h2>
-        <div class="group">
-          <div class="field">
-            <span class="label">Status</span>
-            <span class="muted" style={{ textAlign: "right", maxWidth: 420 }}>
-              {view.syncStatus}
-            </span>
           </div>
         </div>
 
