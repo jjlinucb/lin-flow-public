@@ -324,6 +324,25 @@ fn cleaning_twice_can_finish_a_command() {
     assert_eq!(clean_with(&[], &[], &once), "");
 }
 
+/// I1, an exception, found by the law on 2026-12-16. With a second, whole "question mark" in
+/// the same dictation, the one with a filler inside still keeps its words on the first pass and
+/// becomes a mark on the second. The law skips it by position, not by word pair.
+#[test]
+fn cleaning_twice_can_finish_a_command_spoken_twice() {
+    let once = clean_with(&[], &[], "question um mark question mark");
+    assert_eq!(once, "Question mark?");
+    assert_eq!(clean_with(&[], &[], &once), "?");
+}
+
+/// I1 held for a day after a figure: "the thirtieth of 20 September" is not a date, so a second
+/// pass leaves it as the first wrote it (it once made "The 30th", found by the law on 2026-12-16).
+#[test]
+fn cleaning_twice_leaves_a_day_before_a_figure() {
+    let once = clean_with(&[], &[], "the thirtieth of twenty September");
+    assert_eq!(once, "The thirtieth of 20 September.");
+    assert_eq!(clean_with(&[], &[], &once), once);
+}
+
 /// I1, an exception. A month is a month only with its capital, so "may" and "march" stay
 /// verbs. A dictation starting "september thirtieth" keeps the words, and the capital the cleaner
 /// adds last makes a second pass write "September 30th".
