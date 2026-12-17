@@ -162,7 +162,14 @@ impl<'a> Ctx<'a> {
                 start = Some(k); // September thirtieth
             } else if k > 0 && self.lower(k - 1) == "the" {
                 if let Some((_, n)) = self.day(k) {
-                    if k + n + 1 < self.tokens.len() && self.spaced(k + n - 1, k + n) && self.lower(k + n) == "of" && self.is_month((k + n + 1) as isize) {
+                    // Only spaces on both sides of "of": figures are not tokens, so in "the thirtieth
+                    // of 20 September" the month is the next token after "of" without following it.
+                    if k + n + 1 < self.tokens.len()
+                        && self.spaced(k + n - 1, k + n)
+                        && self.lower(k + n) == "of"
+                        && self.spaced(k + n, k + n + 1)
+                        && self.is_month((k + n + 1) as isize)
+                    {
                         start = Some(k); // the thirtieth of September
                     }
                 }
@@ -506,6 +513,8 @@ mod tests {
             ("I already got my September thirtieth invoice.", "I already got my September 30th invoice."),
             ("September twenty first", "September 21st"),
             ("the thirtieth of September", "the 30th of September"),
+            ("the thirtieth of twenty September", "the thirtieth of 20 September"),
+            ("the thirtieth of 20 September", "the thirtieth of 20 September"),
             ("you may first check", "you may first check"),
             ("my first job", "my first job"),
             ("Claude Opus five point five", "Claude Opus 5.5"),

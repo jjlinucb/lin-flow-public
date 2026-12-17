@@ -302,8 +302,10 @@ proptest! {
     fn cleaning_twice_is_cleaning_once(words in prop::collection::vec(prop::sample::select(SPOKEN), 1..25)) {
         let glossary: Vec<String> = ["Lin Flow", "Claude", "Claude Code", "Wispr Flow", "Parakeet"].map(String::from).to_vec();
         let rules = [Replacement::new("wisper flow", "Wispr Flow")];
-        let kept: Vec<&str> = words.iter().copied().filter(|w| !FILLERS.contains(w)).collect();
-        let joined_by_removal = kept.windows(2).any(|p| COMMANDS.contains(&(p[0], p[1])) && !words.windows(2).any(|q| q == p));
+        // By position, not by value: "question um mark question mark" joins a command by
+        // removing the filler even though another "question mark" is spoken whole.
+        let kept: Vec<(usize, &str)> = words.iter().copied().enumerate().filter(|(_, w)| !FILLERS.contains(w)).collect();
+        let joined_by_removal = kept.windows(2).any(|p| COMMANDS.contains(&(p[0].1, p[1].1)) && p[1].0 != p[0].0 + 1);
         prop_assume!(!joined_by_removal);
         let once = clean_with(&glossary, &rules, &words.join(" "));
         let core = once.to_lowercase().trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace()).to_string();
