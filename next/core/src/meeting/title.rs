@@ -10,12 +10,14 @@
 
 use super::detect::CALL_APPS;
 
-/// The ids whose windows carry a call app's meeting name, by the name `detect` gives the app.
-/// The microphone is often held by a helper (Teams' modulehost) while the windows belong to the
-/// app itself, so these are the apps, not the microphone users.
+/// The ids whose windows carry a call app's meeting name, by the name `detect` gives the app:
+/// bundle ids on the Mac, executable names on Windows. The microphone is often held by a helper
+/// (Teams' modulehost) or reported under another id (Windows lists new Teams by its package,
+/// "msteams") while the windows belong to the app itself, so these are the apps, not the
+/// microphone users.
 pub fn window_owners(app_name: &str) -> &'static [&'static str] {
     match app_name {
-        "Teams" => &["com.microsoft.teams2", "com.microsoft.teams"],
+        "Teams" => &["com.microsoft.teams2", "com.microsoft.teams", "ms-teams.exe", "teams.exe"],
         _ => &[],
     }
 }
@@ -128,7 +130,7 @@ mod tests {
     fn zoom_and_others_keep_the_date() {
         assert_eq!(call_title("Zoom", &titles(&["Zoom Meeting", "Zoom Workplace", "Participants (6)"])), None);
         assert_eq!(call_title("Chrome", &titles(&["Meet - abc-defg-hij"])), None);
-        assert!(window_owners("Zoom").is_empty() && window_owners("Teams").contains(&"com.microsoft.teams2"));
+        assert!(window_owners("Zoom").is_empty() && window_owners("Teams").contains(&"com.microsoft.teams2") && window_owners("Teams").contains(&"ms-teams.exe"));
     }
 
     #[test]
