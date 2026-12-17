@@ -31,6 +31,7 @@ fn usage() -> ! {
   linflow notes-export <note id|folder> [<out.mp3|out.wav>]   both sides of a note in one file, as Save Audio does
   linflow notes-test <audio> [--model <id>]     a file through the live transcriber, line by line
   linflow running-notes-test <transcript.jsonl> [--model claude|ollama]   replay a meeting's notes
+  linflow updates-test <transcript.jsonl>                                 replay the call chat's minute updates
   linflow tracker-test <transcript.jsonl> [--model qwen2.5:7b]   replay a meeting's call tracker
   linflow voices-test <note folder> <model> [lib.json] [out.json]   group a note's Others lines by voice and name them; writes nothing unless out.json
   linflow voices-run <note id>...              voice ID on saved notes as the app runs it after a call; writes voices.json and the voiceprints
@@ -91,6 +92,7 @@ fn main() {
         "notes-export" => diag::notes_export(&args),
         "notes-test" => diag::notes_test(&args),
         "running-notes-test" => diag::running_notes_test(&args),
+        "updates-test" => diag::updates_test(&args),
         "tracker-test" => diag::tracker_test(&args),
         "calendar-test" => diag::calendar_test(&args),
         "voices-test" => diag::voices_test(&args),

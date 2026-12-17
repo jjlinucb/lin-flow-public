@@ -1,4 +1,7 @@
-// The call chat's quick prompts, kept apart from the panel page so they can be tested.
+// The call chat's quick prompts and the order of its messages, kept apart from the panel page so
+// they can be tested.
+
+import type { ChatUpdate, QuestionTurn } from "./api";
 
 /** Before or at the start of a call: what it is, who is on it, what to say. With a notes folder
  * set, Claude reads the prep there. */
@@ -18,4 +21,17 @@ export const QUICK: [string, string][] = [
 /** A quick prompt shows as its label, the way John clicked it; anything typed shows as typed. */
 export function shortQuestion(q: string): string {
   return QUICK.find(([, full]) => full === q)?.[0] ?? q;
+}
+
+/** One message in the chat: a question John asked with its answer, or a minute update. */
+export type ChatItem = { kind: "turn"; turn: QuestionTurn } | { kind: "update"; update: ChatUpdate };
+
+/** The chat as one stream, oldest first: John's questions and the minute updates by the time each
+ * arrived. At the same second the update comes first, since the question was asked seeing it. */
+export function stream(turns: QuestionTurn[], updates: ChatUpdate[]): ChatItem[] {
+  const items: [number, number, ChatItem][] = [
+    ...updates.map((update): [number, number, ChatItem] => [Date.parse(update.postedAt) || 0, 0, { kind: "update", update }]),
+    ...turns.map((turn): [number, number, ChatItem] => [Date.parse(turn.askedAt) || 0, 1, { kind: "turn", turn }]),
+  ];
+  return items.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }

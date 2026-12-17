@@ -21,6 +21,7 @@ use crate::notes::{self, NoteWork};
 use linflow_core::audio::{self, SAMPLE_RATE, SAMPLE_RATE_F};
 use linflow_core::meeting::detect::Recording as Observed;
 use linflow_core::meeting::live::{Cut, LiveSegmenter};
+use linflow_core::meeting::now;
 use linflow_core::meeting::running;
 use linflow_core::meeting::tracker;
 use linflow_core::meeting::{OTHERS, YOU};
@@ -390,6 +391,13 @@ impl Meetings {
             let stop = notes_stop.clone();
             std::thread::Builder::new().name("linflow.tracker".into()).spawn(move || tracker_loop(ctx, id, stop)).ok()
         });
+        if settings.call_tracker && settings.chat_updates {
+            // What the call is talking about, into the chat, about once a minute.
+            let ctx = self.ctx.clone();
+            let id = id.clone();
+            let stop = notes_stop.clone();
+            let _ = std::thread::Builder::new().name("linflow.chat-updates".into()).spawn(move || updates_loop(ctx, id, stop));
+        }
         {
             // Who the call window shows, every second or two, for naming the "Others" lines.
             let ctx = self.ctx.clone();
@@ -913,6 +921,58 @@ fn running_notes_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
         }
         if last {
             return;
+        }
+    }
+}
+
+/// The call chat's minute updates: every few seconds, whether a minute has passed and enough new
+/// talk has come in; then one pass over the newest stretch. It stops with the recording, with no
+/// last pass: an update is for following the call, and the call is over.
+fn updates_loop(ctx: Arc<Context>, id: String, stop: Arc<AtomicBool>) {
+    let mut model = match notes::running_notes_model(&ctx) {
+        Ok(m) => m,
+        Err(why) => {
+            log::info!("chat updates unavailable: {why}");
+            return;
+        }
+    };
+    log::info!("chat updates with {}", model.name());
+    // A note recorded a second time: what was said the first time is not new.
+    let mut seen: HashSet<String> = ctx.notes.transcript(&id).into_iter().map(|s| s.id).collect();
+    let mut last_pass = Instant::now();
+    let title = || ctx.notes.load(&id).map(|n| n.heading()).unwrap_or_else(|| "Meeting".into());
+    loop {
+        std::thread::sleep(Duration::from_secs(5));
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        let segments = ctx.notes.transcript_named(&id);
+        let new_words: usize = segments.iter().filter(|s| !seen.contains(&s.id)).map(|s| running::word_count(&s.text)).sum();
+        if !now::is_due(new_words, last_pass.elapsed().as_secs_f64()) {
+            continue;
+        }
+        let fresh = now::tail(&segments, now::WINDOW_WORDS);
+        let mut updates = ctx.notes.updates(&id);
+        let started = Instant::now();
+        let result = now::pass(model.as_mut(), now::recent(&updates, now::CONTEXT_UPDATES), &transcript_text(&fresh, true), &title());
+        last_pass = Instant::now();
+        seen.extend(segments.iter().map(|s| s.id.clone()));
+        // The recording stopped while the model wrote: the chat is closing, so nothing is posted.
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        match result {
+            Ok(Some((subject, text))) => {
+                log::info!("chat update: {new_words} new words, posted, {:.1} s", started.elapsed().as_secs_f64());
+                updates.push(now::Update { at: fresh.last().map(|s| s.end).unwrap_or(0.0), posted_at: linflow_core::notes::now(), subject, text });
+                match ctx.notes.save_updates(&id, &updates) {
+                    Ok(()) => ctx.emit(Event::Note { event: NoteEvent::Update { id: id.clone() } }),
+                    Err(e) => log::error!("chat update: saving: {e}"),
+                }
+            }
+            Ok(None) => log::info!("chat update: {new_words} new words, nothing new to say, {:.1} s", started.elapsed().as_secs_f64()),
+            // The next minute tries again with what follows.
+            Err(e) => log::error!("chat update: {e}"),
         }
     }
 }

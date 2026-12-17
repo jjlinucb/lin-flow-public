@@ -9,9 +9,9 @@
 
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { call, onEvent, setWindowSize, startDragging, windowSize, type NoteDetail, type QuestionTurn, type StatusView } from "./api";
+import { call, clock, onEvent, setWindowSize, startDragging, windowSize, type ChatUpdate, type NoteDetail, type QuestionTurn, type StatusView } from "./api";
 import { Close } from "./icons";
-import { BRIEF, QUICK, shortQuestion } from "./chat";
+import { BRIEF, QUICK, shortQuestion, stream } from "./chat";
 import { Markdown } from "./markdown";
 import { dragSize, savedSize } from "./resize";
 import { followSkin } from "./skin";
@@ -60,6 +60,8 @@ function Panel() {
   const [recording, setRecording] = useState(false);
   const [title, setTitle] = useState("");
   const [turns, setTurns] = useState<QuestionTurn[]>([]);
+  // What the call is talking about, posted about once a minute without being asked.
+  const [updates, setUpdates] = useState<ChatUpdate[]>([]);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   // The answer so far while Claude writes it.
@@ -80,6 +82,7 @@ function Panel() {
       if (!d || shown.current.id !== note) return;
       setTitle(d.note.title);
       setTurns(d.questions);
+      setUpdates(d.updates ?? []);
       setAsking(d.asking);
       setHeard(d.segments.length > 0);
       if (!d.asking) {
@@ -130,7 +133,7 @@ function Panel() {
         if (n.recording) load(n.id);
       }
       if (n.type === "answering" && n.id === shown.current.id) setStreaming(n.text);
-      if (n.type === "answer" && n.id === shown.current.id) load(n.id);
+      if ((n.type === "answer" || n.type === "update") && n.id === shown.current.id) load(n.id);
       if (n.type === "error") {
         setError(n.text);
         setPending(null);
@@ -146,7 +149,7 @@ function Panel() {
   }, []);
 
   // The newest message in view, as a chat keeps it.
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, pending, streaming]);
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, updates.length, pending, streaming]);
 
   const send = (question: string) => {
     const q = question.trim();
@@ -178,18 +181,29 @@ function Panel() {
         </button>
       </div>
       <div class="chat-body">
-        {turns.length === 0 && !pending ? (
-          <div class="chat-empty">{id ? "Ask about the call or for feedback. Claude answers through your Claude Code, so your question and the newest part of the transcript go to Anthropic, like your Claude chats. Without it, the local model answers on this Mac." : "The chat opens with the next meeting note."}</div>
+        {turns.length === 0 && updates.length === 0 && !pending ? (
+          <div class="chat-empty">{id ? "About once a minute, what the call is talking about shows up here by itself. Ask about the call or for feedback any time. Claude answers through your Claude Code, so your question and the newest part of the transcript go to Anthropic, like your Claude chats. Without it, the local model answers on this Mac." : "The chat opens with the next meeting note."}</div>
         ) : null}
-        {turns.map((t) => (
-          <div key={t.askedAt}>
-            <div class="chat-msg mine">{shortQuestion(t.question)}</div>
-            <div class="chat-msg">
-              <Markdown text={t.answer} />
-              {t.by ? <div class="chat-by">{t.by}</div> : null}
+        {stream(turns, updates).map((item) =>
+          item.kind === "update" ? (
+            // Quieter than an answer: no bubble, a stamp of where the call was.
+            <div key={`u${item.update.postedAt}`} class="chat-update">
+              <span class="chat-update-at">{clock(item.update.at)}</span>
+              <div>
+                {item.update.subject ? <div class="chat-update-subject">{item.update.subject}</div> : null}
+                <div>{item.update.text}</div>
+              </div>
             </div>
-          </div>
-        ))}
+          ) : (
+            <div key={item.turn.askedAt}>
+              <div class="chat-msg mine">{shortQuestion(item.turn.question)}</div>
+              <div class="chat-msg">
+                <Markdown text={item.turn.answer} />
+                {item.turn.by ? <div class="chat-by">{item.turn.by}</div> : null}
+              </div>
+            </div>
+          ),
+        )}
         {pending ? (
           <div>
             <div class="chat-msg mine">{shortQuestion(pending)}</div>

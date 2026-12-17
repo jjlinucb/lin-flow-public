@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, clock, noteDate, type MeetingNote, type NoteDetail, type Segment, type Settings, type Tracker, type TrackerItem } from "../api";
 import { More, NavNotes, Plus, Trash } from "../icons";
-import { BRIEF, shortQuestion } from "../chat";
+import { BRIEF, shortQuestion, stream } from "../chat";
 import { Markdown } from "../markdown";
 
 type Tab = "summary" | "running" | "tracker" | "chat";
@@ -170,7 +170,7 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
   const status = live.status[id] ?? d.busy ?? null;
   // The tabs with something in them; the chosen one, or the first that has anything.
   const tabs = TABS.filter(([t]) =>
-    t === "summary" ? d.summary.trim() !== "" : t === "running" ? d.runningNotes.trim() !== "" : t === "chat" ? d.questions.length > 0 || d.asking : d.tracker.items.length > 0,
+    t === "summary" ? d.summary.trim() !== "" : t === "running" ? d.runningNotes.trim() !== "" : t === "chat" ? d.questions.length > 0 || (d.updates ?? []).length > 0 || d.asking : d.tracker.items.length > 0,
   );
   const shown: Tab | null = tabs.some(([t]) => t === tab) ? tab : (tabs[0]?.[0] ?? null);
   const otherRecording = recordingId !== null && !recording;
@@ -372,13 +372,20 @@ function NoteView({ id, notes, recordingId, live, segmentsAdded, settings, onSet
               <Markdown text={d.summary} />
             ) : shown === "chat" ? (
               <div>
-                {d.questions.map((t) => (
-                  <div class="note-chat-turn">
-                    <b>{shortQuestion(t.question)}</b>
-                    <Markdown text={t.answer} />
-                    {t.by ? <div class="chat-by">{t.by}</div> : null}
-                  </div>
-                ))}
+                {stream(d.questions, d.updates ?? []).map((item) =>
+                  item.kind === "update" ? (
+                    <div class="note-chat-turn small muted">
+                      {clock(item.update.at)} · {item.update.subject ? <b>{item.update.subject}. </b> : null}
+                      {item.update.text}
+                    </div>
+                  ) : (
+                    <div class="note-chat-turn">
+                      <b>{shortQuestion(item.turn.question)}</b>
+                      <Markdown text={item.turn.answer} />
+                      {item.turn.by ? <div class="chat-by">{item.turn.by}</div> : null}
+                    </div>
+                  ),
+                )}
                 {d.asking ? <span class="small muted">Thinking…</span> : null}
               </div>
             ) : (
