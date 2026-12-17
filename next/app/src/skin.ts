@@ -7,7 +7,7 @@ import { call, onEvent } from "./api";
 export const SKINS: { id: string; name: string; note: string }[] = [
   { id: "current", name: "Current", note: "The color flow and dark glass" },
   { id: "holiday", name: "Holiday", note: "Pine, berry red and gold, with a little snow" },
-  { id: "linwud", name: "Lin WUD", note: "Lin WUD's blue on its mudstone browns" },
+  { id: "linwud", name: "Lin WUD", note: "John's brand: dusk blue and rust on salt white" },
 ];
 
 export function applySkin(skin: string | undefined) {

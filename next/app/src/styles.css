@@ -1564,33 +1564,33 @@ button.primary:hover:not(:disabled) {
   --snow-a: 0.75;
 }
 
-/* Lin WUD: its own tokens (linwud/app/globals.css). John's blue on the mudstone browns, paper for
-   the window, ink for the text, and the flow run through blue, sand and brown. */
+/* Lin WUD: John's brand kit (SYSTEM/BRAND/brand.css, "Salt flat and rust"). Dusk blue for John on
+   salt-white paper, umber ink for the text, and the flow run through blue, salt and rust. */
 :root[data-skin="linwud"] {
-  --tint-h: 28;
-  --tint-s: 24%;
-  --accent-h: 205;
-  --accent-s: 43%;
-  --accent-l: 33%;
-  --bg: #f8f2ea;
-  --sidebar: #ece2d5;
-  --panel: #f3ebe0;
-  --selected: #e0d3c2;
-  --line: #d6c9b9;
-  --chip: #e3d8c9;
-  --text: #2b2119;
-  --muted: #6a5a4a;
-  --faint: #706052;
-  --flow: linear-gradient(90deg, #9ccbe8, #305a78, #d6c9b9, #9e4f2a, #6a5a4a, #ece2d5, #9ccbe8);
-  --wash-1: #9ccbe8;
-  --wash-2: #d6c9b9;
-  --wash-3: #9ccbe8;
-  --wash-4: #e3d8c9;
-  --wash-5: #d6c9b9;
-  --deep-a: #305a78;
-  --deep-b: #6a5a4a;
-  --glass-deep-a: #305a78;
-  --glass-deep-b: #6a5a4a;
+  --tint-h: 35;
+  --tint-s: 16%;
+  --accent-h: 207;
+  --accent-s: 56%;
+  --accent-l: 39%;
+  --bg: #f9f8f6;
+  --sidebar: #eeebe7;
+  --panel: #f3f1ee;
+  --selected: #e5e0da;
+  --line: #cbc5be;
+  --chip: #dbd7d0;
+  --text: #292019;
+  --muted: #635345;
+  --faint: #6e6053;
+  --flow: linear-gradient(90deg, #7bc0e5, #2c699b, #cbc5be, #a5462c, #635345, #eeebe7, #7bc0e5);
+  --wash-1: #7bc0e5;
+  --wash-2: #cbc5be;
+  --wash-3: #7bc0e5;
+  --wash-4: #dbd7d0;
+  --wash-5: #cbc5be;
+  --deep-a: #2c699b;
+  --deep-b: #635345;
+  --glass-deep-a: #2c699b;
+  --glass-deep-b: #635345;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1601,21 +1601,21 @@ button.primary:hover:not(:disabled) {
     --snow-a: 0.5;
   }
 
-  /* Lin WUD after sundown, as its own dark tokens have it. */
+  /* Lin WUD after sundown, as the brand kit's dark tokens have it. */
   :root[data-skin="linwud"] {
-    --bg: #1c1611;
-    --sidebar: #261e17;
-    --panel: #261e17;
-    --selected: #392e25;
-    --line: #392e25;
-    --chip: #392e25;
-    --text: #ece1d4;
-    --muted: #a89683;
-    --faint: #948472;
-    --accent: #9ccbe8;
-    --accent-text: #1c1611;
-    --deep-a: #9ccbe8;
-    --deep-b: #d98a5a;
+    --bg: #16120f;
+    --sidebar: #211b16;
+    --panel: #211b16;
+    --selected: #3a3129;
+    --line: #3a3129;
+    --chip: #3a3129;
+    --text: #ede6de;
+    --muted: #b3a597;
+    --faint: #9d8f81;
+    --accent: #8cc3ea;
+    --accent-text: #16120f;
+    --deep-a: #8cc3ea;
+    --deep-b: #e3906a;
   }
 }
 
@@ -1696,7 +1696,7 @@ button.primary:hover:not(:disabled) {
 }
 
 [data-skin-preview="linwud"] .skin-swatch {
-  background: linear-gradient(90deg, #305a78, #9ccbe8 30%, #ece2d5 50%, #9e4f2a 75%, #2b2119);
+  background: linear-gradient(90deg, #2c699b, #7bc0e5 30%, #eeebe7 50%, #a5462c 75%, #292019);
 }
 
 @media (prefers-reduced-motion: reduce) {
