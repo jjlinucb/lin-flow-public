@@ -94,6 +94,7 @@ fn main() {
             accept_rule,
             dismiss_rule,
             settings_view,
+            skin,
             set_settings,
             set_hotkey,
             record_hotkey,
@@ -827,6 +828,13 @@ fn dismiss_rule(app: State<'_, App>, from: String) -> Cmd<()> {
 #[tauri::command]
 fn settings_view(app: State<'_, App>) -> linflow_service::SettingsView {
     app.svc.settings_view()
+}
+
+/// Just the skin, for the pill, the toasts and the call panel, which ask again on every
+/// settings change (a pill drag is one) and need nothing else from `settings_view`.
+#[tauri::command]
+fn skin(app: State<'_, App>) -> String {
+    app.svc.ctx.settings().skin
 }
 
 #[tauri::command]

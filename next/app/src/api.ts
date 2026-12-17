@@ -28,7 +28,6 @@ export interface Stats {
   totalWords: number;
   wordsPerMinute: number;
   streakDays: number;
-  caption?: string | null;
 }
 
 export interface Replacement {
@@ -94,6 +93,7 @@ export interface Settings {
   hudY?: number;
   notesModel: string;
   ollamaHost: string;
+  skin: string;
 }
 
 export interface ModelView {
@@ -120,7 +120,6 @@ export interface SettingsView {
   hotkeyPresets: [string, string][];
   models: ModelView[];
   claudeReady: boolean;
-  syncStatus: string;
   dataDir: string;
   logPath: string;
   trusted: boolean;
@@ -280,7 +279,6 @@ export type ServiceEvent =
   | { type: "toast"; toast: Toast }
   | { type: "toastWithdrawn"; id: number }
   | { type: "note"; event: NoteEvent }
-  | { type: "sync"; status: string }
   | { type: "hotkeyRecorded"; raw?: string | null; label?: string | null };
 
 declare global {

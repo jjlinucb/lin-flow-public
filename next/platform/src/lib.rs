@@ -14,7 +14,7 @@ pub mod sound;
 mod system;
 
 pub use sound::{play as play_sound, Sound};
-pub use system::{computer_name, free_bytes};
+pub use system::free_bytes;
 
 #[cfg(target_os = "macos")]
 #[path = "mac/mod.rs"]
