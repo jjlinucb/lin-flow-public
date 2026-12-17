@@ -85,6 +85,9 @@ pub struct Settings {
     #[serde(rename = "notesModel")]
     pub ollama_model: String,
     pub ollama_host: String,
+    /// How every window looks: "current" (the color flow from 2026-12-15), "holiday" or "linwud"
+    /// (Lin WUD's blue and brown). A name this build does not know shows the current look.
+    pub skin: String,
 }
 
 impl Default for Settings {
@@ -123,6 +126,7 @@ impl Default for Settings {
             hud_y: None,
             ollama_model: crate::llm::OLLAMA_MODEL.into(),
             ollama_host: "http://127.0.0.1:11434".into(),
+            skin: "current".into(),
         }
     }
 }

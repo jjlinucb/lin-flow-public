@@ -153,7 +153,6 @@ pub enum Event {
     /// Take down toast `id` if it is still up: an offer that no longer applies.
     ToastWithdrawn { id: u64 },
     Note { event: NoteEvent },
-    Sync { status: String },
     /// Settings' Record button caught a talk key, or None when it was cancelled.
     HotkeyRecorded { raw: Option<String>, label: Option<String> },
 }

@@ -14,6 +14,7 @@ import { Close } from "./icons";
 import { BRIEF, QUICK, shortQuestion } from "./chat";
 import { Markdown } from "./markdown";
 import { dragSize, savedSize } from "./resize";
+import { followSkin } from "./skin";
 import "./styles.css";
 
 /** Where the size John last dragged the panel to is kept. */
@@ -228,6 +229,7 @@ function Panel() {
   );
 }
 
+followSkin();
 render(<Panel />, document.getElementById("root")!);
 
 // The design jig: the dev server only, and only when asked for with `?jig`.

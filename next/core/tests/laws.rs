@@ -1,4 +1,4 @@
-//! The laws of the text pipeline and the shared dictionary, as property tests. Each law says in
+//! The laws of the text pipeline and the dictionary, as property tests. Each law says in
 //! plain English something that must hold for every input, and is checked on generated inputs
 //! every time the tests run. `rebuild/verification.md` lists them with John's verdict on each.
 //!
@@ -6,28 +6,18 @@
 //! here fails in the Swift app too. A failure is a question for John, not a bug to fix quietly.
 //! Each law's exceptions found so far have a test of their own, pinning what the apps do today.
 //!
-//! The usual run is a few thousand cases in all. After changing the text pipeline or the sync,
+//! The usual run is a few thousand cases in all. After changing the text pipeline,
 //! sweep deeper: `PROPTEST_CASES=30000 cargo test --release -p linflow-core --test laws`. The
 //! exceptions below were found at that depth, one in ten thousand cases or rarer.
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use linflow_core::learn::{decide, LearnMode};
-use linflow_core::net::{HttpRequest, HttpResponse, NetError, Transport};
-use linflow_core::sync::dictionary::{sync, Files};
-use linflow_core::sync::SyncConfig;
 use linflow_core::text::cleaner::{apply_replacements, clean_with, SILENCE_HALLUCINATIONS};
-use linflow_core::text::glossary::{parse_replacements, parse_terms, replacements_file, terms_file, ENGLISH_WORDS};
+use linflow_core::text::glossary::{parse_replacements, replacements_file, ENGLISH_WORDS};
 use linflow_core::text::matcher::{name_key, GlossaryMatcher};
 use linflow_core::text::numbers;
-use linflow_core::text::unicode::swift_key;
 use linflow_core::text::Replacement;
 use once_cell::sync::Lazy;
 use proptest::prelude::*;
-use serde_json::Value;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
 
 /// Each law's usual number of cases, or PROPTEST_CASES for a deeper sweep.
 fn config(cases: u32) -> ProptestConfig {
@@ -371,195 +361,6 @@ fn cleaning_twice_can_grow_a_rule() {
     assert_eq!(once, "Lin Flow is here.");
     assert_eq!(clean_with(&[], &rules, &once), "Lin Flow Flow is here.");
 }
-
-// ---- The shared dictionary -----------------------------------------------------------------
-
-/// The table as PostgREST serves it: rows keyed by (kind, key) and returned in that order, an
-/// upsert replacing the row with the same key and answering with what it stored.
-#[derive(Default)]
-struct Table {
-    rows: Mutex<BTreeMap<(String, String), Value>>,
-}
-
-impl Transport for Table {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, NetError> {
-        let mut rows = self.rows.lock().unwrap();
-        if request.method == "GET" {
-            let query = request.url.split_once('?').map(|(_, q)| q).unwrap_or("");
-            let param = |name: &str| query.split('&').find_map(|p| p.strip_prefix(&format!("{name}="))).and_then(|v| v.parse::<usize>().ok()).unwrap();
-            let page: Vec<&Value> = rows.values().skip(param("offset")).take(param("limit")).collect();
-            return Ok(HttpResponse { status: 200, body: serde_json::to_vec(&page).unwrap() });
-        }
-        let sent: Vec<Value> = serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
-        for row in &sent {
-            rows.insert((row["kind"].as_str().unwrap().into(), row["key"].as_str().unwrap().into()), row.clone());
-        }
-        Ok(HttpResponse { status: 201, body: serde_json::to_vec(&sent).unwrap() })
-    }
-}
-
-/// A temporary data folder per computer, removed when the case ends however it ends.
-struct Computers(Vec<PathBuf>);
-
-impl Computers {
-    fn new(n: usize) -> Computers {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        Computers(
-            (0..n)
-                .map(|_| {
-                    let dir = std::env::temp_dir().join(format!("linflow-laws-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-                    std::fs::create_dir_all(&dir).unwrap();
-                    dir
-                })
-                .collect(),
-        )
-    }
-}
-
-impl Drop for Computers {
-    fn drop(&mut self) {
-        for dir in &self.0 {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
-
-// Canonically equivalent spellings ("Café" composed and decomposed) and case variants are in
-// the pools on purpose: the table keys on lowercase text, the apps on canonical equivalence.
-const TERMS: &[&str] = &["Claude", "claude", "Lin Flow", "lin flow", "Parakeet", "Supabase", "Tauri", "Caf\u{e9}", "Cafe\u{301}", "DESK-01", "Wispr", "Ollama"];
-const FROM: &[&str] = &["wisper flow", "Wisper Flow", "cloud code", "olama", "super base", "tory", "cafe"];
-const TO: &[&str] = &["Wispr Flow", "Claude Code", "Ollama", "Supabase", "Tauri", "Caf\u{e9}", "Cafe\u{301}"];
-
-#[derive(Clone, Debug)]
-enum Edit {
-    AddTerm(usize, &'static str),
-    RemoveTerm(usize, usize),
-    AddRule(usize, &'static str, &'static str, bool),
-    RemoveRule(usize, usize),
-    Sync(usize),
-}
-
-fn edit(computers: usize) -> impl Strategy<Value = Edit> {
-    prop_oneof![
-        1 => (0..computers, prop::sample::select(TERMS)).prop_map(|(c, t)| Edit::AddTerm(c, t)),
-        1 => (0..computers, 0..8usize).prop_map(|(c, i)| Edit::RemoveTerm(c, i)),
-        1 => (0..computers, prop::sample::select(FROM), prop::sample::select(TO), any::<bool>()).prop_map(|(c, f, t, l)| Edit::AddRule(c, f, t, l)),
-        1 => (0..computers, 0..8usize).prop_map(|(c, i)| Edit::RemoveRule(c, i)),
-        3 => (0..computers).prop_map(Edit::Sync),
-    ]
-}
-
-fn read_terms(dir: &std::path::Path) -> Vec<String> {
-    std::fs::read_to_string(dir.join("vocab.txt")).map(|t| parse_terms(&t)).unwrap_or_default()
-}
-
-fn read_rules(dir: &std::path::Path) -> (Vec<Replacement>, String) {
-    let text = std::fs::read_to_string(dir.join("replacements.txt")).unwrap_or_default();
-    (parse_replacements(&text), text)
-}
-
-/// A computer's dictionary in a form that ignores line order (what arrived goes at the end) and
-/// compares text the way Swift does, where "Café" composed and decomposed are one string.
-fn dictionary(dir: &std::path::Path) -> (Vec<String>, Vec<(String, String, bool)>) {
-    let mut terms: Vec<String> = read_terms(dir).iter().map(|t| swift_key(t)).collect();
-    terms.sort();
-    let mut rules: Vec<(String, String, bool)> = read_rules(dir).0.into_iter().map(|r| (swift_key(&r.from), swift_key(&r.to), r.learned)).collect();
-    rules.sort();
-    (terms, rules)
-}
-
-proptest! {
-    #![proptest_config(config(60))]
-
-    /// S1. After every computer has synced twice with nothing new written, every computer holds
-    /// the same dictionary, deletions included, and it is the table's: the last change synced
-    /// for each entry, and nothing deleted coming back. The table keeps one row per entry.
-    #[test]
-    fn every_computer_ends_with_the_same_dictionary(edits in prop::collection::vec(edit(3), 1..40)) {
-        check_sync(&edits)?;
-    }
-}
-
-/// S1, the case that found the second row: "Café" added, synced, deleted, synced, then added
-/// again in its decomposed spelling. The re-add went to a row of its own and the old deletion
-/// won, so the word vanished.
-#[test]
-fn a_word_added_back_in_another_spelling_stays() {
-    let edits = [Edit::AddTerm(0, "Caf\u{e9}"), Edit::Sync(0), Edit::RemoveTerm(0, 0), Edit::Sync(0), Edit::AddTerm(0, "Cafe\u{301}")];
-    check_sync(&edits).unwrap();
-}
-
-fn check_sync(edits: &[Edit]) -> Result<(), TestCaseError> {
-        let computers = Computers::new(3);
-        let table = Table::default();
-        let start: DateTime<Utc> = Utc.with_ymd_and_hms(2026, 10, 2, 9, 0, 0).unwrap();
-        let mut clock = 0;
-        let mut sync_one = |c: usize| {
-            clock += 1;
-            let config = SyncConfig { url: "https://example.supabase.co".into(), key: "sb_publishable_test".into(), device: format!("computer-{c}") };
-            sync(&config, &Files::in_dir(&computers.0[c]), &table, start + Duration::seconds(clock)).unwrap();
-        };
-        for e in edits {
-            match *e {
-                Edit::AddTerm(c, t) => {
-                    let mut terms = read_terms(&computers.0[c]);
-                    terms.push(t.into());
-                    std::fs::write(computers.0[c].join("vocab.txt"), terms_file(&terms)).unwrap();
-                }
-                Edit::RemoveTerm(c, i) => {
-                    let mut terms = read_terms(&computers.0[c]);
-                    if i < terms.len() {
-                        terms.remove(i);
-                        std::fs::write(computers.0[c].join("vocab.txt"), terms_file(&terms)).unwrap();
-                    }
-                }
-                Edit::AddRule(c, from, to, learned) => {
-                    let (mut rules, text) = read_rules(&computers.0[c]);
-                    rules.push(Replacement { from: from.into(), to: to.into(), learned });
-                    std::fs::write(computers.0[c].join("replacements.txt"), replacements_file(&rules, &text)).unwrap();
-                }
-                Edit::RemoveRule(c, i) => {
-                    let (mut rules, text) = read_rules(&computers.0[c]);
-                    if i < rules.len() {
-                        rules.remove(i);
-                        std::fs::write(computers.0[c].join("replacements.txt"), replacements_file(&rules, &text)).unwrap();
-                    }
-                }
-                Edit::Sync(c) => sync_one(c),
-            }
-        }
-        for _ in 0..2 {
-            for c in 0..3 {
-                sync_one(c);
-            }
-        }
-        let first = dictionary(&computers.0[0]);
-        for dir in &computers.0[1..] {
-            prop_assert_eq!(&dictionary(dir), &first);
-        }
-        // And it is the table's live rows, one row per entry.
-        let rows = table.rows.lock().unwrap();
-        let mut entries: Vec<String> = rows.values().map(|r| swift_key(&format!("{}|{}", r["kind"], r["text"].as_str().unwrap().to_lowercase()))).collect();
-        let all = entries.len();
-        entries.sort();
-        entries.dedup();
-        prop_assert_eq!(entries.len(), all, "two rows for one entry");
-        let live = rows.values().filter(|r| !r["deleted"].as_bool().unwrap());
-        let (mut terms, mut rules) = (vec![], vec![]);
-        for r in live {
-            let text = swift_key(r["text"].as_str().unwrap());
-            if r["kind"] == "term" {
-                terms.push(text);
-            } else {
-                rules.push((text, swift_key(r["target"].as_str().unwrap()), r["learned"].as_bool().unwrap()));
-            }
-        }
-        terms.sort();
-        rules.sort();
-        prop_assert_eq!(&first, &(terms, rules));
-        Ok(())
-}
-
 
 // ---- Saving the dictionary (proved in next/proofs/LinFlow/Dictionary.lean) -------------------
 //

@@ -6,6 +6,7 @@
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { call, onEvent, type Toast, type ToastAction } from "./api";
+import { followSkin } from "./skin";
 import "./styles.css";
 
 const MAX = 3;
@@ -74,4 +75,5 @@ function Toasts() {
   );
 }
 
+followSkin();
 render(<Toasts />, document.getElementById("root")!);
