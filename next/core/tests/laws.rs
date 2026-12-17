@@ -302,8 +302,10 @@ proptest! {
     fn cleaning_twice_is_cleaning_once(words in prop::collection::vec(prop::sample::select(SPOKEN), 1..25)) {
         let glossary: Vec<String> = ["Lin Flow", "Claude", "Claude Code", "Wispr Flow", "Parakeet"].map(String::from).to_vec();
         let rules = [Replacement::new("wisper flow", "Wispr Flow")];
-        let kept: Vec<&str> = words.iter().copied().filter(|w| !FILLERS.contains(w)).collect();
-        let joined_by_removal = kept.windows(2).any(|p| COMMANDS.contains(&(p[0], p[1])) && !words.windows(2).any(|q| q == p));
+        // By position, not by value: "question um mark question mark" joins a command by
+        // removing the filler even though another "question mark" is spoken whole.
+        let kept: Vec<(usize, &str)> = words.iter().copied().enumerate().filter(|(_, w)| !FILLERS.contains(w)).collect();
+        let joined_by_removal = kept.windows(2).any(|p| COMMANDS.contains(&(p[0].1, p[1].1)) && p[1].0 != p[0].0 + 1);
         prop_assume!(!joined_by_removal);
         let once = clean_with(&glossary, &rules, &words.join(" "));
         let core = once.to_lowercase().trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace()).to_string();
@@ -320,6 +322,25 @@ fn cleaning_twice_can_finish_a_command() {
     let once = clean_with(&[], &[], "new um line");
     assert_eq!(once, "New line.");
     assert_eq!(clean_with(&[], &[], &once), "");
+}
+
+/// I1, an exception, found by the law on 2026-12-16. With a second, whole "question mark" in
+/// the same dictation, the one with a filler inside still keeps its words on the first pass and
+/// becomes a mark on the second. The law skips it by position, not by word pair.
+#[test]
+fn cleaning_twice_can_finish_a_command_spoken_twice() {
+    let once = clean_with(&[], &[], "question um mark question mark");
+    assert_eq!(once, "Question mark?");
+    assert_eq!(clean_with(&[], &[], &once), "?");
+}
+
+/// I1 held for a day after a figure: "the thirtieth of 20 September" is not a date, so a second
+/// pass leaves it as the first wrote it (it once made "The 30th", found by the law on 2026-12-16).
+#[test]
+fn cleaning_twice_leaves_a_day_before_a_figure() {
+    let once = clean_with(&[], &[], "the thirtieth of twenty September");
+    assert_eq!(once, "The thirtieth of 20 September.");
+    assert_eq!(clean_with(&[], &[], &once), once);
 }
 
 /// I1, an exception. A month is a month only with its capital, so "may" and "march" stay
