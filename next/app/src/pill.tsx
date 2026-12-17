@@ -9,12 +9,13 @@ import { Close, Mic } from "./icons";
 import { followSkin } from "./skin";
 import "./styles.css";
 
+// The status colors are tokens in styles.css, so a skin can swap them.
 const COLORS: Record<Phase, string> = {
-  loading: "rgb(140, 140, 148)",
-  idle: "rgb(77, 199, 107)",
-  recording: "rgb(242, 59, 59)",
-  error: "rgb(242, 59, 59)",
-  working: "rgb(250, 179, 51)",
+  loading: "var(--state-loading)",
+  idle: "var(--state-idle)",
+  recording: "var(--state-recording)",
+  error: "var(--state-error)",
+  working: "var(--state-working)",
 };
 
 const SHAPE = [0.45, 0.75, 1.0, 0.75, 0.45];
