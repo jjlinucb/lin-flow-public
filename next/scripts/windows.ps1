@@ -4,11 +4,14 @@
 #   powershell -ExecutionPolicy Bypass -File next\scripts\windows.ps1          # CI's build of main
 #   powershell -ExecutionPolicy Bypass -File next\scripts\windows.ps1 -Source  # build it here
 #   powershell -ExecutionPolicy Bypass -File next\scripts\windows.ps1 -Zip <path to lin-flow-windows.zip>
+#   powershell -ExecutionPolicy Bypass -File next\scripts\windows.ps1 -Pr 50     # a pull request's test build
 #
 # The first two pull main first. The default takes the build CI made from the newest green run on
 # main (`windows-app` in .github/workflows/next.yml), so the computer needs only git and an
 # authenticated `gh`. -Source builds it here instead, which needs Node, Rust and the MSVC Build
-# Tools. -Zip installs a zip already on the computer, such as the release's.
+# Tools. -Zip installs a zip already on the computer, such as the release's. -Pr installs the
+# newest build CI kept for a pull request, which it makes only while the pull request carries the
+# `windows-build` label; Update in Settings then goes back to main's build.
 #
 # Either way it runs `linflow doctor` from the new copy before it replaces anything, and refuses
 # while Lin Flow is running: quit it from its tray icon first. It installs to
@@ -22,6 +25,7 @@
 param(
     [switch]$Source,
     [string]$Zip,
+    [int]$Pr,
     [string]$To = (Join-Path $env:LOCALAPPDATA 'Programs\Lin Flow'),
     [string]$Repo = 'jjlinucb/lin-flow-public'
 )
@@ -45,7 +49,7 @@ if ($Zip) {
         $inner = Join-Path $stage $folder
         if (Test-Path $inner) { Get-ChildItem $inner | Move-Item -Destination $stage -Force; Remove-Item $inner }
     }
-} else {
+} elseif (-not $Pr) {
     git -C $root pull --ff-only
     if ($LASTEXITCODE -ne 0) { throw 'git pull failed.' }
 }
@@ -70,6 +74,20 @@ if ($Source) {
     Expand-Archive $wz (Join-Path $stage 'whisper') -Force
     Copy-Item (Join-Path $stage 'whisper\Release\*.dll') (Join-Path $stage 'native')
     Remove-Item -Recurse -Force $wz, (Join-Path $stage 'whisper')
+} elseif ($Pr) {
+    $branch = gh pr view $Pr -R $Repo --json headRefName -q '.headRefName'
+    if ($LASTEXITCODE -ne 0 -or -not $branch) { throw "gh could not read pull request $Pr. Is gh installed and signed in (gh auth login)?" }
+    # Newest first. Most runs of a pull request keep no build, so take the first that did.
+    $runs = gh run list -R $Repo --workflow next --branch $branch --status success --limit 20 --json databaseId -q '.[].databaseId'
+    $got = $false
+    # Windows PowerShell turns a native command's stderr into an error under Stop.
+    $ErrorActionPreference = 'Continue'
+    foreach ($run in $runs) {
+        gh run download $run -R $Repo -n lin-flow-windows -D $stage 2>$null
+        if ($LASTEXITCODE -eq 0) { $got = $true; Write-Host "Pull request $Pr, run $run."; break }
+    }
+    $ErrorActionPreference = 'Stop'
+    if (-not $got) { throw "No Windows build for pull request $Pr. Put the windows-build label on it and wait for the run to go green." }
 } elseif (-not $Zip) {
     $run = gh run list -R $Repo --workflow next --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId'
     if ($LASTEXITCODE -ne 0) { throw 'gh could not list the runs. Is gh installed and signed in (gh auth login)?' }

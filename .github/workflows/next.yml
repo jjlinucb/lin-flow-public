@@ -19,11 +19,14 @@ on:
     branches: [main]
     paths: ["next/**", ".github/workflows/next.yml"]
   pull_request:
+    # `labeled` is for the windows-build label: see windows-app.
+    types: [opened, synchronize, reopened, labeled]
     paths: ["next/**", ".github/workflows/next.yml"]
   workflow_dispatch:
 
+# A label has a group of its own, so adding one never cancels the tests of the same pull request.
 concurrency:
-  group: next-${{ github.ref }}
+  group: next-${{ github.ref }}${{ github.event.action == 'labeled' && '-label' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -32,6 +35,8 @@ env:
 
 jobs:
   linux:
+    # A label changes no code, so it reruns no tests.
+    if: github.event.action != 'labeled'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -99,6 +104,7 @@ jobs:
   # It builds the window first, because the app embeds the built pages and does not compile
   # without them.
   windows:
+    if: github.event.action != 'labeled'
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -175,9 +181,16 @@ jobs:
           Get-Content (Join-Path $env:TEMP 'lin-flow-update.log')
 
   # Tests and lint already compile every line of the app on a pull request. The optimized build
-  # waits for main, where a release would come from.
+  # waits for main, where a release would come from, unless the pull request carries the
+  # `windows-build` label: then it is built when the label goes on and on every push after, and
+  # kept as the run's `lin-flow-windows` artifact for `windows.ps1 -Pr <number>` to install
+  # (John, 2026-12-16: to try a change on a PC before it merges). It is never published: the
+  # release step below stays on main. Take the label off to stop paying for the builds.
   windows-app:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: >-
+      github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'windows-build') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'windows-build'))
     runs-on: windows-2025
     timeout-minutes: 45
     # To replace the windows-latest release that Check for updates reads.
