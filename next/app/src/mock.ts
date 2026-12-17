@@ -116,8 +116,10 @@ const detail: NoteDetail = {
 /** The preview's skin: `?skin=` on the address wins, so two tabs can show two skins side by
  *  side; otherwise the one the Settings page or a jig last picked. */
 export function previewSkin(): string {
+  // Node runs the tests with neither an address nor storage.
   const asked = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("skin");
-  return asked ?? localStorage.getItem("linflow-skin") ?? "current";
+  const saved = typeof localStorage === "undefined" ? null : localStorage.getItem("linflow-skin");
+  return asked ?? saved ?? "current";
 }
 
 class Mock {
@@ -254,7 +256,6 @@ class Mock {
             { id: "large-v3-turbo-q5_0", label: "Whisper · large-v3-turbo-q5_0", installed: false, sizeMb: 574, note: "Use for Khmer and other languages." },
           ],
           claudeReady: true,
-          syncStatus: "Off: no sync.env in the data folder.",
           dataDir: "~/Library/Application Support/Lin Flow Next",
           logPath: "~/Library/Logs/Lin Flow/lin-flow.log",
           trusted: true,

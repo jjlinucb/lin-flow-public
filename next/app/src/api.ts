@@ -111,7 +111,6 @@ export interface SettingsView {
   hotkeyPresets: [string, string][];
   models: ModelView[];
   claudeReady: boolean;
-  syncStatus: string;
   dataDir: string;
   logPath: string;
   trusted: boolean;
@@ -270,7 +269,6 @@ export type ServiceEvent =
   | { type: "toast"; toast: Toast }
   | { type: "toastWithdrawn"; id: number }
   | { type: "note"; event: NoteEvent }
-  | { type: "sync"; status: string }
   | { type: "hotkeyRecorded"; raw?: string | null; label?: string | null };
 
 declare global {

@@ -1,7 +1,6 @@
 //! Two small facts about the computer: its name, and the free space on the disk under a folder.
 
-/// This computer's name, for a sync.env that does not give one: the host name without the Mac's
-/// ".local".
+/// This computer's name: the host name without the Mac's ".local".
 pub fn computer_name() -> String {
     #[cfg(unix)]
     {

@@ -18,7 +18,6 @@ pub mod readback;
 pub mod remote;
 pub mod repair;
 pub mod settings;
-pub mod sync;
 pub mod text;
 pub mod voice;
 pub mod wav;

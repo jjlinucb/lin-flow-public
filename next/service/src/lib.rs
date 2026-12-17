@@ -1,5 +1,5 @@
 //! Lin Flow running, minus its windows: dictation, the readback of hand edits, the meeting
-//! recorder, meeting detection and sync, wired to the platform layer. Whatever draws it (the
+//! recorder and meeting detection, wired to the platform layer. Whatever draws it (the
 //! Tauri app, or a test) passes a `Sink` for events and calls the methods below; every method
 //! returns quickly, and anything slow runs on a thread of its own.
 
@@ -16,7 +16,6 @@ pub mod logging;
 pub mod meeting;
 pub mod notes;
 pub mod readback;
-pub mod sync;
 pub mod voices;
 
 pub use context::Context;
@@ -89,7 +88,6 @@ pub struct SettingsView {
     pub hotkey_presets: Vec<(String, String)>,
     pub models: Vec<ModelView>,
     pub claude_ready: bool,
-    pub sync_status: String,
     pub data_dir: String,
     pub log_path: String,
     pub trusted: bool,
@@ -112,7 +110,6 @@ pub struct Service {
     pub readback: Arc<readback::Readback>,
     pub work: Arc<notes::NoteWork>,
     pub meetings: Arc<meeting::Meetings>,
-    pub sync: Arc<sync::Sync>,
     pub detection: Arc<detect::Detection>,
     hotkey: Arc<Mutex<Option<HotkeyListener>>>,
 }
@@ -129,9 +126,8 @@ impl Service {
         let dictation = dictation::Dictation::new(ctx.clone(), readback.clone());
         let work = notes::NoteWork::new(ctx.clone());
         let meetings = meeting::Meetings::new(ctx.clone(), work.clone());
-        let sync = sync::Sync::start(ctx.clone());
         let detection = detect::Detection::start(ctx.clone(), meetings.clone());
-        let svc = Arc::new(Service { ctx: ctx.clone(), dictation: dictation.clone(), readback, work: work.clone(), meetings, sync, detection, hotkey: Arc::new(Mutex::new(None)) });
+        let svc = Arc::new(Service { ctx: ctx.clone(), dictation: dictation.clone(), readback, work: work.clone(), meetings, detection, hotkey: Arc::new(Mutex::new(None)) });
 
         // Notes the app never stopped (a crash, a force quit) are closed, and their recording
         // gets the whole-file pass it missed.
@@ -296,7 +292,6 @@ impl Service {
             hotkey_presets: presets,
             models: views,
             claude_ready: linflow_core::llm::load_claude_key().is_some(),
-            sync_status: self.sync.status(),
             data_dir: self.ctx.data_dir.display().to_string(),
             log_path: logging::path().display().to_string(),
             trusted: linflow_platform::trusted(false),
