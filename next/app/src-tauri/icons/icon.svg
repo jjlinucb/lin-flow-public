@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<title>Lin Flow app icon: the level meter as an L, blue rising to brown</title>
+<defs>
+<linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfdfc"/><stop offset="1" stop-color="#e7e2dc"/></linearGradient>
+<linearGradient id="rise" gradientUnits="userSpaceOnUse" x1="0" y1="800" x2="0" y2="220"><stop offset="0" stop-color="#183c5d"/><stop offset="0.25" stop-color="#2c699b"/><stop offset="0.45" stop-color="#328fd3"/><stop offset="0.72" stop-color="#c1582f"/><stop offset="1" stop-color="#a5462c"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<clipPath id="clip"><rect width="1024" height="1024" rx="228"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+<rect width="1024" height="1024" fill="url(#plate)"/>
+<g fill="url(#rise)">
+<rect x="262" y="220" width="96" height="580" rx="48"/>
+<rect x="398" y="620" width="96" height="180" rx="48"/>
+<rect x="534" y="520" width="96" height="280" rx="48"/>
+<rect x="670" y="660" width="96" height="140" rx="48"/>
+</g>
+<ellipse cx="512" cy="-60" rx="760" ry="420" fill="url(#gloss)"/>
+<rect x="3" y="3" width="1018" height="1018" rx="226" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="6"/>
+</g>
+</svg>
