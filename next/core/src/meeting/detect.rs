@@ -4,7 +4,7 @@
 //! began, and when the call ended ("okay bye", then Zoom closed) the note kept recording until he
 //! stopped it by hand. Every call app opens the microphone for the length of the call, muted or
 //! not, and lets go of it when the call ends, so the operating system's list of apps using the
-//! microphone is the signal: the Mac's audio process objects.
+//! microphone is the signal: the Mac's audio process objects, Windows' capability access store.
 //! This half has no clock and no OS calls: the platform reports what it sees every few seconds
 //! and the detector says what to offer.
 
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 pub struct Observation {
     /// Seconds on any steady clock.
     pub at: f64,
-    /// Apps holding the microphone right now, by bundle id.
+    /// Apps holding the microphone right now, by bundle id (Mac) or executable name (Windows).
     pub mic_users: Vec<String>,
     /// A meeting note is recording, and the app it was offered for, if any.
     pub recording: Option<Recording>,
@@ -65,6 +65,9 @@ pub const CALL_APPS: &[(&str, &str)] = &[
     ("com.microsoft.teams2.modulehost", "Teams"),
     ("com.microsoft.teams", "Teams"),
     ("ms-teams.exe", "Teams"),
+    // New Teams on Windows is a packaged app, which the microphone store lists by its package
+    // name, not its executable: without this a Teams call on Windows went unseen (2026-12-16).
+    ("msteams", "Teams"),
     ("teams.exe", "Teams"),
     ("com.cisco.webexmeetingsapp", "Webex"),
     ("ciscocollabhost.exe", "Webex"),
@@ -315,6 +318,7 @@ mod tests {
         d.observe(&obs(41.0, &[], None));
         d.observe(&obs(100.0, &["MS-Teams.exe"], None));
         assert_eq!(d.observe(&obs(110.0, &["MS-Teams.exe"], None)).len(), 1, "the next call is a new offer");
+        assert_eq!(call_app_name("msteams"), Some("Teams"), "new Teams on Windows, by its package name");
     }
 
     #[test]

@@ -248,7 +248,9 @@ mod tests {
         assert!(!answer.contains("WALRUS"), "read outside the notes folder: {answer}");
     }
 
-    /// A stand-in `claude` that prints a canned stream, to drive `ask` end to end.
+    /// A stand-in `claude` that prints a canned stream, to drive `ask` end to end. A shell
+    /// script, so not on Windows.
+    #[cfg(unix)]
     fn fake(dir: &Path, script: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         std::fs::create_dir_all(dir).unwrap();
@@ -259,6 +261,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn an_answer_streams_in_and_a_slow_or_signed_out_claude_gives_way() {
         let dir = std::env::temp_dir().join(format!("linflow-claude-test-{}", std::process::id()));
         let work = dir.join("work");

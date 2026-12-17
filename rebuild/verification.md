@@ -1,8 +1,8 @@
 # Verification: how an agent alone knows each area is right
 
-> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
-> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
-> has them. Read what follows as the record of how the rebuild was planned.
+> **Windows removed 2026-12-09, back in `next/` on 2026-12-15.** The Rust app runs on the Mac and
+> Windows again (`next/WINDOWS.md`). The C# app under `windows/` stays removed; git history has
+> it. Read what follows as the record of how the rebuild was planned.
 
 **Updated:** 2026-10-02. **Status:** in use, for John's review. The laws at the end need his
 verdict, one by one.

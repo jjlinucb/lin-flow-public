@@ -32,7 +32,8 @@ pub fn frontmost_app() -> Option<App> {
 /// on after the focus moves.
 pub struct Field(ax::Element);
 
-/// Reads the field an app has focused. Made and used on the readback's own thread.
+/// Reads the field an app has focused. Made and used on the readback's own thread, as the
+/// Windows reader must be.
 pub struct FieldReader(());
 
 impl FieldReader {

@@ -15,6 +15,18 @@ mod imp {
     }
 }
 
+#[cfg(windows)]
+mod imp {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
+        let mut free = 0u64;
+        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(path.as_os_str()), Some(&mut free), None, None) }.ok()?;
+        Some(free)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

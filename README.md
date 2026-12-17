@@ -17,10 +17,10 @@ The repo holds two versions of the same Mac app. They share file formats and mos
 
 | Folder | What it is | Status |
 |---|---|---|
-| `next/` | The rebuild in Rust with a Tauri window. Built and installed by `next/scripts/mac-build.sh --install` | The one in daily use since 2026-10-24 |
+| `next/` | The rebuild in Rust with a Tauri window. Built and installed by `next/scripts/mac-build.sh --install` on the Mac, and by CI for Windows (`next/WINDOWS.md`) | The one in daily use since 2026-10-24 |
 | `Package.swift`, `Sources/` | The original app in Swift. Most of this README describes it. | Retired |
 
-A dictionary, history or notes folder written by one loads unchanged in the other. A Windows port existed until 2026-12-09 and was removed; git history has it.
+A dictionary, history or notes folder written by one loads unchanged in the other. The Rust app runs on Windows too, from the same code. The older C# port for Windows was removed on 2026-12-09; git history has it.
 
 ## Install
 
@@ -216,7 +216,7 @@ A `git pull` on its own changes nothing about the installed app. The rebuild rep
 | Suite | Command | Runs on |
 |---|---|---|
 | Swift selftest | `swift build && .build/debug/LinFlow selftest` | macOS only |
-| Rust rebuild | `cd next/app && npm ci && npm run build`, then `cd next && cargo test --workspace` (the app embeds the built window) | macOS; Linux with `--exclude lin-flow-next` |
+| Rust rebuild | `cd next/app && npm ci && npm run build`, then `cd next && cargo test --workspace` (the app embeds the built window) | macOS, Windows; Linux with `--exclude lin-flow-next` |
 | Rebuild's window | `cd next/app && npm ci && npm test` | Anywhere with Node 22 |
 
 The Swift app has no XCTest target because the Command Line Tools ship without XCTest, so `linflow selftest` is the test suite. The Rust app crate is left out on Linux because it needs WebKitGTK. Everything under it builds against the platform crate's stand-ins. `.github/workflows/` runs all of these.

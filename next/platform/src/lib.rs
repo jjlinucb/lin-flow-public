@@ -1,12 +1,12 @@
-//! What Lin Flow needs from macOS, behind one set of names: the talk key, the
+//! What Lin Flow needs from each operating system, behind one set of names: the talk key, the
 //! microphone, the call's audio, paste, the readback of the focused field, the list of apps
 //! holding the microphone, and staying awake through a meeting. Everything that decides
 //! anything lives in `linflow-core`; this crate only reports what the OS sees and does what it
 //! is told.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub mod mic;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 #[path = "other/mic.rs"]
 pub mod mic;
 pub mod deadline;
@@ -20,7 +20,11 @@ pub use system::free_bytes;
 #[path = "mac/mod.rs"]
 mod os;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "windows/mod.rs"]
+mod os;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 #[path = "other/mod.rs"]
 mod os;
 
@@ -30,7 +34,7 @@ pub use os::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
     pub pid: u32,
-    /// The bundle id.
+    /// Bundle id on the Mac, lowercase executable name on Windows.
     pub id: String,
     pub name: String,
 }

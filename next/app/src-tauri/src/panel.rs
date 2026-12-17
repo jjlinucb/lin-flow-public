@@ -1,12 +1,13 @@
 //! The pill and the toasts float above every app and must never take focus: dictation pastes
 //! into whatever app is in front, and a click on the pill that brought Lin Flow forward would
-//! send the paste to Lin Flow instead. That takes a non-activating panel, as the Swift app's
-//! pill was.
+//! send the paste to Lin Flow instead. On the Mac that takes a non-activating panel, as the
+//! Swift app's pill was; on Windows, WS_EX_NOACTIVATE.
 //!
-//! The call panel is a chat, so it must take typing (John, 2026-12-09). It is a panel that can
-//! become key only when a text field asks for it, and never activates Lin Flow: the call stays
-//! the app in front, as Spotlight leaves the app under it, and only a click in the chat box moves
-//! the keyboard there.
+//! The call panel is a chat, so it must take typing (John, 2026-12-09). On the Mac it is a panel
+//! that can become key only when a text field asks for it, and never activates Lin Flow: the call
+//! stays the app in front, as Spotlight leaves the app under it, and only a click in the chat box
+//! moves the keyboard there. On Windows it is shown without activating and left able to take a
+//! click, since a WS_EX_NOACTIVATE window never gets the keyboard.
 
 use tauri::WebviewWindow;
 
@@ -98,7 +99,47 @@ mod imp {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod imp {
+    use tauri::WebviewWindow;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    };
+
+    fn hwnd(window: &WebviewWindow) -> Option<HWND> {
+        window.hwnd().ok().map(|h| HWND(h.0 as _))
+    }
+
+    /// `typing` leaves out WS_EX_NOACTIVATE, so a click in the call chat's box gives it the
+    /// keyboard. `show` still brings it up without activating.
+    pub fn make_floating(window: &WebviewWindow, typing: bool) {
+        let Some(h) = hwnd(window) else { return };
+        let no_activate = if typing { 0 } else { WS_EX_NOACTIVATE.0 as isize };
+        unsafe {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex | no_activate | WS_EX_TOOLWINDOW.0 as isize);
+        }
+    }
+
+    pub fn show(window: &WebviewWindow) {
+        let Some(h) = hwnd(window) else { return };
+        unsafe {
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
+    pub fn hide(window: &WebviewWindow) {
+        if let Some(h) = hwnd(window) {
+            unsafe {
+                let _ = ShowWindow(h, SW_HIDE);
+            }
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod imp {
     use tauri::WebviewWindow;
     pub fn make_floating(_window: &WebviewWindow, _typing: bool) {}

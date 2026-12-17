@@ -1,8 +1,8 @@
 # Stack: Rust underneath, TypeScript on screen
 
-> **Windows removed 2026-12-09.** Lin Flow is Mac only now. The Windows shell, the C# app and the
-> files these notes cite under `windows/` and `next/WINDOWS.md` are gone from the tree; git history
-> has them. Read what follows as the record of how the rebuild was planned.
+> **Windows removed 2026-12-09, back in `next/` on 2026-12-15.** The Rust app runs on the Mac and
+> Windows again (`next/WINDOWS.md`). The C# app under `windows/` stays removed; git history has
+> it. Read what follows as the record of how the rebuild was planned.
 
 **Updated:** 2026-10-02. **Status:** chosen and built, for John's review. The brief asked for a
 recommendation and John's choice. John said to keep building, so this records the choice taken.

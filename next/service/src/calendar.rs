@@ -112,15 +112,31 @@ impl Calendar {
 /// `gws` from Homebrew. An app opened from the Finder gets no shell PATH, so the usual places
 /// are looked in first.
 fn gws() -> Option<PathBuf> {
-    let known = ["/opt/homebrew/bin/gws", "/usr/local/bin/gws"].into_iter().map(PathBuf::from);
-    let on_path = std::env::var_os("PATH").into_iter().flat_map(|p| std::env::split_paths(&p).map(|d| d.join("gws")).collect::<Vec<_>>());
+    let known = KNOWN_GWS.iter().map(PathBuf::from);
+    let on_path = std::env::var_os("PATH").into_iter().flat_map(|p| std::env::split_paths(&p).flat_map(|d| GWS_NAMES.iter().map(move |n| d.join(n))).collect::<Vec<_>>());
     known.chain(on_path).find(|p| p.is_file())
 }
+
+#[cfg(not(windows))]
+const KNOWN_GWS: &[&str] = &["/opt/homebrew/bin/gws", "/usr/local/bin/gws"];
+#[cfg(not(windows))]
+const GWS_NAMES: &[&str] = &["gws"];
+/// npm on Windows puts three launchers side by side: `gws` (a shell script for Git Bash), `gws.cmd`
+/// and `gws.ps1`. Only the `.cmd` can be started as a program; the bare one failed with "%1 is not
+/// a valid Win32 application" (2026-12-16).
+#[cfg(windows)]
+const KNOWN_GWS: &[&str] = &[];
+#[cfg(windows)]
+const GWS_NAMES: &[&str] = &["gws.exe", "gws.cmd"];
 
 /// Where Node lives on a Mac. `gws` is a Node script (`#!/usr/bin/env node`), and an app started
 /// at login gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin), so on 2026-12-09 every read
 /// failed with "env: node: No such file or directory" until these were added for gws alone.
+#[cfg(not(windows))]
 const NODE_DIRS: &[&str] = &["/opt/homebrew/opt/node@24/bin", "/opt/homebrew/bin", "/usr/local/bin"];
+/// Windows starts apps with the user's PATH, which has Node on it.
+#[cfg(windows)]
+const NODE_DIRS: &[&str] = &[];
 
 /// The PATH gws runs with: the Node folders first, then the app's own, each folder once. The
 /// app's own PATH and the rest of the computer are left as they are.
@@ -194,7 +210,8 @@ pub fn read_google() -> Result<Vec<CalendarEvent>, String> {
     calendar::parse_google(&out)
 }
 
-#[cfg(test)]
+// Both tests are about a Unix PATH.
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
     use std::ffi::OsStr;

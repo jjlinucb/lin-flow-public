@@ -1,4 +1,4 @@
-//! The microphone, through cpal on Core Audio.
+//! The microphone on both computers, through cpal: Core Audio on the Mac, WASAPI on Windows.
 //! Every take opens a fresh stream on whatever the default input is right then, so a USB mic
 //! plugged in a minute ago is the microphone for the next take without anything to restart. A
 //! Bluetooth headset is the exception: the Mac's built-in mic records instead while there is one.
@@ -24,7 +24,19 @@ struct Shared {
     closed: AtomicBool,
 }
 
-/// An open microphone. Dropping it stops the stream.
+/// Which side a capture records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// The default input.
+    Microphone,
+    /// What the default output plays, through WASAPI loopback. Windows only: the Mac taps
+    /// system audio through Core Audio instead.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Loopback,
+}
+
+/// An open microphone, or on Windows the loopback of the default output. Dropping it stops the
+/// stream.
 pub struct Microphone {
     pub device: String,
     pub sample_rate: u32,
@@ -80,6 +92,10 @@ impl Microphone {
     /// Opens the default input. Fails when there is none or the OS refuses it; on the Mac the
     /// first refusal is the microphone permission, which only John can grant.
     pub fn start(on_chunk: OnChunk) -> Result<Microphone, String> {
+        Microphone::start_source(Source::Microphone, on_chunk)
+    }
+
+    pub(crate) fn start_source(source: Source, on_chunk: OnChunk) -> Result<Microphone, String> {
         let shared = Arc::new(Shared::default());
         let started = Instant::now();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(String, u32, u16), String>>();
@@ -90,10 +106,10 @@ impl Microphone {
         let thread = std::thread::Builder::new()
             .name("linflow.capture".into())
             .spawn(move || {
-                let stream = match open(on_chunk, thread_shared, started) {
-                    Ok((stream, name, rate, channels)) => {
+                let streams = match open(source, on_chunk, thread_shared, started) {
+                    Ok((streams, name, rate, channels)) => {
                         let _ = ready_tx.send(Ok((name, rate, channels)));
-                        stream
+                        streams
                     }
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
@@ -101,12 +117,12 @@ impl Microphone {
                     }
                 };
                 let _ = stop_rx.recv();
-                drop(stream);
+                drop(streams);
             })
             .map_err(|e| e.to_string())?;
         match ready_rx.recv_timeout(deadline::START_LIMIT) {
             Ok(Ok((device, sample_rate, channels))) => {
-                log::info!("Microphone open: {device} at {sample_rate} Hz, {channels} ch");
+                log::info!("{source:?} open: {device} at {sample_rate} Hz, {channels} ch");
                 Ok(Microphone { device, sample_rate, channels, started, shared, stop: Some(stop_tx), thread: Some(thread) })
             }
             Ok(Err(e)) => {
@@ -159,10 +175,20 @@ impl Drop for Microphone {
     }
 }
 
-fn open(on_chunk: OnChunk, shared: Arc<Shared>, started: Instant) -> Result<(cpal::Stream, String, u32, u16), String> {
+fn open(source: Source, on_chunk: OnChunk, shared: Arc<Shared>, started: Instant) -> Result<(Vec<cpal::Stream>, String, u32, u16), String> {
     let host = cpal::default_host();
-    let device = preferred_input(&host).or_else(|| host.default_input_device()).ok_or("No microphone is connected.")?;
-    let config = device.default_input_config().map_err(|e| format!("Couldn't read the microphone's format: {e}"))?;
+    let (device, config) = match source {
+        Source::Microphone => {
+            let device = preferred_input(&host).or_else(|| host.default_input_device()).ok_or("No microphone is connected.")?;
+            let config = device.default_input_config().map_err(|e| format!("Couldn't read the microphone's format: {e}"))?;
+            (device, config)
+        }
+        Source::Loopback => {
+            let device = host.default_output_device().ok_or("No speaker or headphones are connected.")?;
+            let config = device.default_output_config().map_err(|e| format!("Couldn't read the output's format: {e}"))?;
+            (device, config)
+        }
+    };
     let name = device.name().unwrap_or_else(|_| "Audio device".into());
     let format = config.sample_format();
     let stream_config: cpal::StreamConfig = config.into();
@@ -171,11 +197,12 @@ fn open(on_chunk: OnChunk, shared: Arc<Shared>, started: Instant) -> Result<(cpa
     let mut pipe = Pipeline { channels: channels.max(1) as usize, resampler: StreamingResampler::new(rate), on_chunk, shared: shared.clone(), started };
     let err_shared = shared.clone();
     let on_error = move |e: cpal::StreamError| {
-        log::warn!("Microphone stream: {e}");
+        log::warn!("{source:?} stream: {e}");
         if let Ok(mut slot) = err_shared.error.lock() {
             *slot = Some(e.to_string());
         }
     };
+    // On an output device, WASAPI opens an input stream as a loopback of what it plays.
     let stream = match format {
         cpal::SampleFormat::F32 => device.build_input_stream(&stream_config, move |d: &[f32], _: &cpal::InputCallbackInfo| pipe.push(d), on_error, None),
         cpal::SampleFormat::I16 => device.build_input_stream(&stream_config, move |d: &[i16], _: &cpal::InputCallbackInfo| pipe.push(&to_f32_i16(d)), on_error, None),
@@ -185,11 +212,34 @@ fn open(on_chunk: OnChunk, shared: Arc<Shared>, started: Instant) -> Result<(cpa
     }
     .map_err(|e| format!("Couldn't open {name}: {e}"))?;
     stream.play().map_err(|e| format!("Couldn't start {name}: {e}"))?;
-    Ok((stream, name, rate, channels))
+    let mut streams = vec![stream];
+    if source == Source::Loopback {
+        // WASAPI loopback delivers buffers only while something plays on the device. A silent
+        // stream of our own keeps it flowing, so a quiet stretch of a call is recorded as silence
+        // at the right time rather than as a hole (the Windows app's KeepLoopbackAlive).
+        match keep_alive(&device, &stream_config, format) {
+            Ok(s) => streams.push(s),
+            Err(e) => log::info!("loopback keep-alive: {e}"),
+        }
+    }
+    Ok((streams, name, rate, channels))
+}
+
+fn keep_alive(device: &cpal::Device, config: &cpal::StreamConfig, format: cpal::SampleFormat) -> Result<cpal::Stream, String> {
+    let on_error = |e: cpal::StreamError| log::warn!("loopback keep-alive: {e}");
+    let stream = match format {
+        cpal::SampleFormat::F32 => device.build_output_stream(config, |d: &mut [f32], _: &cpal::OutputCallbackInfo| d.fill(0.0), on_error, None),
+        cpal::SampleFormat::I16 => device.build_output_stream(config, |d: &mut [i16], _: &cpal::OutputCallbackInfo| d.fill(0), on_error, None),
+        other => return Err(format!("no silent stream for {other:?}")),
+    }
+    .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok(stream)
 }
 
 /// The built-in mic when the default input is a Bluetooth headset (`prefer_built_in`), found
 /// among cpal's inputs by the name Core Audio gives it. None keeps the default input.
+#[cfg(target_os = "macos")]
 fn preferred_input(host: &cpal::Host) -> Option<cpal::Device> {
     let (default, inputs) = crate::os::input_devices()?;
     let name = linflow_core::audio::prefer_built_in(&default, &inputs)?;
@@ -198,6 +248,11 @@ fn preferred_input(host: &cpal::Host) -> Option<cpal::Device> {
         log::info!("microphone: {} is a Bluetooth headset; recording from {name} instead", default.name);
     }
     device
+}
+
+#[cfg(not(target_os = "macos"))]
+fn preferred_input(_host: &cpal::Host) -> Option<cpal::Device> {
+    None
 }
 
 /// The default input's name.
