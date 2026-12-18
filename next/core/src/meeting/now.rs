@@ -78,12 +78,25 @@ pub fn recent(updates: &[Update], n: usize) -> &[Update] {
 /// One pass: the update for the newest stretch as (subject, sentence), or None when there is
 /// nothing new to say.
 pub fn pass(model: &mut dyn NoteModel, previous: &[Update], transcript: &str, title: &str) -> Result<Option<(String, String)>, ModelError> {
-    let (subject, saying) = ask(model, previous, transcript, title)?;
+    let (mut subject, mut saying) = ask(model, previous, transcript, title)?;
+    // "The team is discussing X" names a topic and says nothing about it. One more try, told
+    // what was wrong; the first answer still posts when the second is no better.
+    if vague(&saying) {
+        let (again_subject, again) = ask_again(model, previous, transcript, title, Some(&saying))?;
+        if !vague(&again) && keep(&again_subject, &again, previous, transcript.trim()).is_some() {
+            (subject, saying) = (again_subject, again);
+        }
+    }
     Ok(keep(&subject, &saying, previous, transcript.trim()))
 }
 
 /// What the model writes for the newest stretch, before the filters: (subject, sentence).
 pub fn ask(model: &mut dyn NoteModel, previous: &[Update], transcript: &str, title: &str) -> Result<(String, String), ModelError> {
+    ask_again(model, previous, transcript, title, None)
+}
+
+/// `ask`, with the vague sentence it wrote last time when this is the second try.
+fn ask_again(model: &mut dyn NoteModel, previous: &[Update], transcript: &str, title: &str, vague_draft: Option<&str>) -> Result<(String, String), ModelError> {
     let text = transcript.trim();
     if text.is_empty() {
         return Ok(Default::default());
@@ -91,7 +104,10 @@ pub fn ask(model: &mut dyn NoteModel, previous: &[Update], transcript: &str, tit
     let earlier = if previous.is_empty() { "(none yet)".to_string() } else { previous.iter().map(|u| format!("* {}: {}", u.subject, u.text)).collect::<Vec<_>>().join("\n") };
     let request = Request {
         instructions: INSTRUCTIONS.into(),
-        prompt: format!("Meeting: {title}\nYour last updates:\n{earlier}\n\nNewest stretch of the call:\n\n{text}"),
+        prompt: format!("Meeting: {title}\nYour last updates:\n{earlier}\n\nNewest stretch of the call:\n\n{text}{}", match vague_draft {
+            Some(draft) => format!("\n\nYour draft was too vague: \"{draft}\" It names a topic and says nothing about it. Write it again: name the person from the lines, or say someone, then what they say, ask, propose or decide, with one concrete detail from the lines. Do not write \"the team\" and do not write \"is discussing\"."),
+            None => String::new(),
+        }),
         max_tokens: 120,
         lists: vec![
             ListSpec { key: "subject".into(), description: "One entry: what the call is on right now, 2 to 6 words, like a heading.".into(), at_most: 1 },
@@ -134,6 +150,15 @@ fn hollow(line: &str) -> bool {
     let l = line.to_lowercase();
     let l = l.trim_end_matches('.');
     running::word_count(l) <= 9 && EMPTY.iter().any(|e| l.contains(e))
+}
+
+/// A sentence about nobody in particular doing nothing in particular: "The team is discussing
+/// the onboarding flow and the integrations." Any length, unlike `hollow`.
+fn vague(line: &str) -> bool {
+    const WHO: &[&str] = &["the team ", "they ", "everyone ", "the group ", "participants ", "people ", "the call ", "the meeting "];
+    const DOING: &[&str] = &["is discussing", "are discussing", "is talking about", "are talking about", "is reviewing", "are reviewing", "is going over", "are going over", "is focused on", "are focused on"];
+    let l = line.trim().to_lowercase();
+    WHO.iter().any(|w| l.strip_prefix(w).is_some_and(|rest| DOING.iter().any(|d| rest.starts_with(d))))
 }
 
 #[cfg(test)]
@@ -240,5 +265,21 @@ mod tests {
         let all = [update("a", "one"), update("b", "two"), update("c", "three")];
         assert_eq!(recent(&all, 2).iter().map(|u| u.text.as_str()).collect::<Vec<_>>(), ["two", "three"]);
         assert_eq!(recent(&all, 9).len(), 3);
+    }
+
+    #[test]
+    fn a_vague_sentence_gets_one_more_try() {
+        let vague_answer = r#"{"subject":["Parser rewrite"],"saying":["The team is discussing the parser rewrite and the nested quotes in the tokenizer."]}"#;
+        let better = r#"{"subject":["Parser rewrite"],"saying":["Marcus asks Priya whether the rewrite can land by Friday without the fuzz tests."]}"#;
+        let mut m = Scripted(vec![vague_answer.into(), better.into()], vec![]);
+        assert_eq!(pass(&mut m, &[], STRETCH, "Standup").unwrap(), pair("Parser rewrite", "Marcus asks Priya whether the rewrite can land by Friday without the fuzz tests."));
+        assert!(m.1[1].prompt.contains("Your draft was too vague"));
+        // A second vague answer leaves the first one standing: the topic is still worth a line.
+        let mut m = Scripted(vec![vague_answer.into(), vague_answer.into()], vec![]);
+        assert_eq!(pass(&mut m, &[], STRETCH, "Standup").unwrap().unwrap().1, "The team is discussing the parser rewrite and the nested quotes in the tokenizer.");
+        // A sentence with a person and a point is not asked for twice.
+        let mut m = Scripted(vec![better.into()], vec![]);
+        assert!(pass(&mut m, &[], STRETCH, "Standup").unwrap().is_some());
+        assert_eq!(m.1.len(), 1);
     }
 }
