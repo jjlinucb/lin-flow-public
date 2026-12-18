@@ -11,7 +11,7 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call, clock, onEvent, setWindowSize, startDragging, windowSize, type ChatUpdate, type NoteDetail, type QuestionTurn, type StatusView } from "./api";
 import { Close } from "./icons";
-import { BRIEF, QUICK, shortQuestion, stream } from "./chat";
+import { BRIEF, QUICK, elapsed, shortQuestion, stream } from "./chat";
 import { Markdown } from "./markdown";
 import { dragSize, savedSize } from "./resize";
 import { followSkin } from "./skin";
@@ -59,6 +59,10 @@ function Panel() {
   const [id, setId] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [title, setTitle] = useState("");
+  // When the recording began, and how long it ran once it ended, for the timer in the header.
+  const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [ranFor, setRanFor] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [turns, setTurns] = useState<QuestionTurn[]>([]);
   // What the call is talking about, posted about once a minute without being asked.
   const [updates, setUpdates] = useState<ChatUpdate[]>([]);
@@ -81,6 +85,8 @@ function Panel() {
     call<NoteDetail | null>("note", { id: note }).then((d) => {
       if (!d || shown.current.id !== note) return;
       setTitle(d.note.title);
+      setStartedAt(d.note.createdAt);
+      setRanFor(d.note.durationSeconds);
       setTurns(d.questions);
       setUpdates(d.updates ?? []);
       setAsking(d.asking);
@@ -105,6 +111,14 @@ function Panel() {
     }
     if (size) setWindowSize(size[0], size[1], true);
   }, []);
+
+  // The timer counts once a second, only while a call records.
+  useEffect(() => {
+    if (!recording) return;
+    setNow(Date.now());
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [recording]);
 
   useEffect(() => {
     // The panel is built hidden when the app starts, and a hidden page can miss the event that a
@@ -171,6 +185,11 @@ function Panel() {
       <div class="tracker-head" title="Drag to move" onMouseDown={(e) => e.button === 0 && !(e.target as HTMLElement).closest("button") && startDragging()}>
         <span class={`tracker-dot ${recording ? "on" : ""}`} />
         <span class="tracker-title">{recording ? title || "Call" : "Call ended"}</span>
+        {id ? (
+          <span class="tracker-timer" title={recording ? "How long this call has run" : "How long the call ran"}>
+            {clock(recording ? elapsed(startedAt, now) : ranFor)}
+          </span>
+        ) : null}
         {id ? (
           <button class="tracker-link" title="Open this meeting in Lin Flow" onClick={() => call("tracker_open_note", { id })}>
             Open

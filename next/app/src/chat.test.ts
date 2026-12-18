@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF, QUICK, shortQuestion, stream } from "./chat";
+import { BRIEF, QUICK, elapsed, shortQuestion, stream } from "./chat";
 
 describe("call chat", () => {
   it("shows a quick prompt as its label and anything typed as typed", () => {
@@ -19,5 +19,12 @@ describe("call chat", () => {
     const items = stream([turn("2026-01-05T10:02:30Z"), turn("2026-01-05T10:04:00Z")], [update("2026-01-05T10:01:00Z", "one"), update("2026-01-05T10:03:00Z", "two"), update("2026-01-05T10:04:00Z", "three")]);
     expect(items.map((i) => (i.kind === "update" ? i.update.text : "asked"))).toEqual(["one", "asked", "two", "three", "asked"]);
     expect(stream([], [])).toEqual([]);
+  });
+  it("counts how long a call has run", () => {
+    const start = "2026-01-05T10:00:00Z";
+    expect(elapsed(start, Date.parse("2026-01-05T10:07:05.900Z"))).toBe(425);
+    expect(elapsed(start, Date.parse("2026-01-05T09:59:00Z"))).toBe(0);
+    expect(elapsed(null, 1000)).toBe(0);
+    expect(elapsed("not a date", 1000)).toBe(0);
   });
 });

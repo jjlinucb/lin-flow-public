@@ -1096,6 +1096,14 @@ body.tracker {
   white-space: nowrap;
 }
 
+/* How long the call has run. Fixed-width digits so the title beside it never shifts. */
+.tracker-timer {
+  flex: none;
+  font-size: calc(var(--cc-size) - 1.5px);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.66);
+}
+
 .tracker-head button {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;

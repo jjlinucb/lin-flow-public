@@ -35,3 +35,10 @@ export function stream(turns: QuestionTurn[], updates: ChatUpdate[]): ChatItem[]
   ];
   return items.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }
+
+/// Seconds a call has run: from when its recording began to now. Zero when the start is unknown
+/// or not a date, and never negative when the two clocks disagree.
+export function elapsed(startedAt: string | null | undefined, now: number): number {
+  const began = startedAt ? Date.parse(startedAt) : NaN;
+  return Number.isFinite(began) ? Math.max(0, Math.floor((now - began) / 1000)) : 0;
+}
