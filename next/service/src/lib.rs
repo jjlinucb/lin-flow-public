@@ -60,6 +60,8 @@ pub struct NoteDetail {
     pub running_notes: String,
     pub tracker: linflow_core::meeting::tracker::Tracker,
     pub questions: Vec<QuestionTurn>,
+    /// The call chat's minute updates, oldest first.
+    pub updates: Vec<linflow_core::meeting::now::Update>,
     pub has_audio: bool,
     pub recording: bool,
     pub elapsed: f64,
@@ -381,6 +383,7 @@ impl Service {
             running_notes: self.ctx.notes.running_notes(id),
             tracker: self.ctx.notes.tracker(id),
             questions: self.ctx.notes.questions(id),
+            updates: self.ctx.notes.updates(id),
             has_audio: self.ctx.notes.has_audio(id),
             elapsed: if recording { self.meetings.elapsed().unwrap_or(0.0) } else { note.duration_seconds },
             busy: self.work.busy(id).map(String::from),

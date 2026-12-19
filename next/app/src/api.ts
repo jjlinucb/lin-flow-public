@@ -78,6 +78,7 @@ export interface Settings {
   keepMeetingAudio: boolean;
   runningNotes: boolean;
   callTracker: boolean;
+  chatUpdates: boolean;
   chatWithClaude: boolean;
   voiceId: boolean;
   chatFolder: string;
@@ -199,6 +200,17 @@ export interface QuestionTurn {
   askedAt: string;
 }
 
+/** What the call is talking about, posted into the call chat about once a minute. */
+export interface ChatUpdate {
+  /** Seconds into the meeting. */
+  at: number;
+  postedAt: string;
+  /** What the call is on, in a few words. May be empty. */
+  subject: string;
+  /** One sentence: who is saying what about it. */
+  text: string;
+}
+
 export interface NoteDetail {
   note: MeetingNote;
   segments: Segment[];
@@ -207,6 +219,7 @@ export interface NoteDetail {
   runningNotes: string;
   tracker: Tracker;
   questions: QuestionTurn[];
+  updates: ChatUpdate[];
   hasAudio: boolean;
   recording: boolean;
   elapsed: number;
@@ -266,6 +279,7 @@ export type NoteEvent =
   | { type: "summary"; id: string; text: string }
   | { type: "recap"; id: string; sentence: string }
   | { type: "answer"; id: string }
+  | { type: "update"; id: string }
   | { type: "answering"; id: string; text: string }
   | { type: "error"; text: string };
 

@@ -43,6 +43,7 @@ const settings: Settings = {
   keepMeetingAudio: true,
   runningNotes: true,
   callTracker: true,
+  chatUpdates: true,
   chatWithClaude: true,
   voiceId: true,
   chatFolder: "",
@@ -104,6 +105,10 @@ const detail: NoteDetail = {
   runningNotes: "- [0:10] Windows ships first, the Mac last.\n- [1:10] Night images get two thousand more labels before retraining.\n",
   tracker,
   questions: [],
+  updates: [
+    { at: 65, postedAt: new Date(Date.now() - 120000).toISOString(), subject: "Rollout order", text: "Priya asks whether one computer at a time is slow enough, with Windows first and the Mac last." },
+    { at: 128, postedAt: new Date(Date.now() - 60000).toISOString(), subject: "Night image labels", text: "Marcus wants two thousand more labels on the night images before anyone retrains." },
+  ],
   hasAudio: true,
   recording: false,
   elapsed: 3540,

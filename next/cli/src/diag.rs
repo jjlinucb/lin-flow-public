@@ -423,6 +423,75 @@ pub fn notes_test(args: &[String]) {
     quit(0)
 }
 
+/// `updates-test <transcript.jsonl> [--raw]`: a meeting replayed through the call chat's minute updates,
+/// with the local model as in the app. Prints each update at its place in the meeting, and how
+/// many passes found nothing new to say.
+pub fn updates_test(args: &[String]) {
+    use linflow_core::llm::Ollama;
+    use linflow_core::meeting::now;
+    let f = flags(args);
+    let Some(file) = f.positional.get(1) else { usage() };
+    let segments: Vec<TranscriptSegment> = std::fs::read_to_string(file)
+        .unwrap_or_else(|e| {
+            eprintln!("{file}: {e}");
+            std::process::exit(1)
+        })
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    // As the app reads it: "Others" lines named by the call window and by voice, when the note has them.
+    let folder = Path::new(file).parent();
+    let segments = match (folder.and_then(|d| d.parent()), folder.and_then(|d| d.file_name())) {
+        (Some(notes), Some(id)) if Path::new(file).file_name().is_some_and(|n| n == "transcript.jsonl") => linflow_core::notes::NotesStore { dir: notes.to_path_buf() }.transcript_named(&id.to_string_lossy()),
+        _ => segments,
+    };
+    let settings = linflow_core::settings::SettingsFile::load(&paths::settings_file()).values;
+    let mut model = Ollama::new(&settings.ollama_host, &settings.ollama_model, std::sync::Arc::new(linflow_core::net::Ureq)).live();
+    if let Some(why) = model.check() {
+        eprintln!("The local model is not answering: {why}");
+        std::process::exit(1)
+    }
+    let title = Path::new(file).parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Meeting".into());
+    let end = segments.iter().map(|s| s.end).fold(0.0, f64::max);
+    let mut seen = std::collections::HashSet::new();
+    let mut updates: Vec<now::Update> = vec![];
+    let (mut last_pass, mut clock, mut passes, mut quiet, mut spent) = (0.0, 0.0, 0, 0, 0.0);
+    // The app looks every 5 s and writes when a minute has passed and enough is new.
+    while clock < end {
+        clock += 5.0;
+        let heard: Vec<TranscriptSegment> = segments.iter().filter(|s| s.end <= clock).cloned().collect();
+        let new_words: usize = heard.iter().filter(|s| !seen.contains(&s.id)).map(|s| running::word_count(&s.text)).sum();
+        if !now::is_due(new_words, clock - last_pass) {
+            continue;
+        }
+        let fresh = now::tail(&heard, now::WINDOW_WORDS);
+        let started = std::time::Instant::now();
+        let previous = now::recent(&updates, now::CONTEXT_UPDATES).to_vec();
+        let text = transcript_text(&fresh, true);
+        let result = now::ask(&mut model, &previous, &text, &title).map(|(subject, saying)| {
+            let kept = now::keep(&subject, &saying, &previous, text.trim());
+            // What the model wrote that the filters held back, for tuning.
+            if kept.is_none() && f.switches.contains("raw") {
+                eprintln!("[{}] held back: {subject:?} {saying:?}", linflow_core::notes::clock(clock));
+            }
+            kept
+        });
+        spent += started.elapsed().as_secs_f64();
+        passes += 1;
+        last_pass = clock;
+        seen.extend(heard.iter().map(|s| s.id.clone()));
+        match result {
+            Ok(Some((subject, text))) => {
+                println!("[{}] {subject} | {text}", linflow_core::notes::clock(clock));
+                updates.push(now::Update { at: clock, posted_at: linflow_core::notes::now(), subject, text });
+            }
+            Ok(None) => quiet += 1,
+            Err(e) => eprintln!("[{}] {e}", linflow_core::notes::clock(clock)),
+        }
+    }
+    eprintln!("{} of meeting, {passes} passes, {} updates, {quiet} with nothing new, {:.1} s a pass", linflow_core::notes::clock(end), updates.len(), if passes > 0 { spent / passes as f64 } else { 0.0 });
+}
+
 /// `running-notes-test <transcript.jsonl> [--model claude|ollama]`: a meeting replayed through the
 /// running notes a stretch at a time, on the clock the meeting had, as the app would have written
 /// them. For judging a prompt change on a real meeting. Writes nothing.

@@ -135,6 +135,8 @@ pub enum NoteEvent {
     Summary { id: String, text: String },
     Recap { id: String, sentence: String },
     Answer { id: String },
+    /// The call chat has a new minute update.
+    Update { id: String },
     /// The answer so far while it streams in.
     Answering { id: String, text: String },
     Error { text: String },

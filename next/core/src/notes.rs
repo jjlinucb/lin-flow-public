@@ -15,11 +15,11 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-fn ser_date<S: Serializer>(d: &DateTime<Utc>, s: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn ser_date<S: Serializer>(d: &DateTime<Utc>, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&d.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
-fn de_date<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
+pub(crate) fn de_date<'de, D: Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
     let s = String::deserialize(d)?;
     DateTime::parse_from_rfc3339(&s).map(|t| t.with_timezone(&Utc)).map_err(serde::de::Error::custom)
 }
@@ -251,6 +251,9 @@ impl NotesStore {
     pub fn questions_path(&self, id: &str) -> PathBuf {
         self.folder(id).join("questions.json")
     }
+    pub fn updates_path(&self, id: &str) -> PathBuf {
+        self.folder(id).join("updates.json")
+    }
     pub fn events_path(&self, id: &str) -> PathBuf {
         self.folder(id).join("events.log")
     }
@@ -411,6 +414,13 @@ impl NotesStore {
     }
     pub fn save_questions(&self, id: &str, turns: &[QuestionTurn]) -> std::io::Result<()> {
         write_atomic(&self.questions_path(id), json::pretty(turns).map_err(std::io::Error::other)?.as_bytes())
+    }
+    /// The call chat's minute updates (`updates.json`), oldest first.
+    pub fn updates(&self, id: &str) -> Vec<crate::meeting::now::Update> {
+        fs::read_to_string(self.updates_path(id)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+    pub fn save_updates(&self, id: &str, updates: &[crate::meeting::now::Update]) -> std::io::Result<()> {
+        write_atomic(&self.updates_path(id), json::pretty(updates).map_err(std::io::Error::other)?.as_bytes())
     }
 
     /// Closes notes the app never stopped: a crash, a force quit, a dead battery. Repairs the WAV

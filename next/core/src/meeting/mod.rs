@@ -8,6 +8,7 @@ pub mod detect;
 pub mod echo;
 pub mod live;
 pub mod merge;
+pub mod now;
 pub mod regions;
 pub mod running;
 pub mod speakers;

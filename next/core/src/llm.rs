@@ -146,11 +146,12 @@ pub mod questions {
     pub const SYSTEM: &str = concat!(
         "You are Lin Flow's call chat, beside John's meeting. You get a status line, the transcript so far, any notes he typed, and his question. Lines look like \"[m:ss] Speaker: words\". \"You\" is John's microphone and \"Others\" is every other voice on the call, mixed into one track. The transcript is machine speech recognition, so read through misheard words.",
         " Answer only from the transcript and his notes. Never invent a line, a quote, a timestamp, a name or a topic. When you quote, copy the words exactly with their [m:ss]. If the transcript does not cover what he asks, say so in one sentence.",
-        " For \"now\" or \"right now\", answer from the last few lines, and when the status line says the transcript is behind, say by how much.",
+        " When he asks what the call is about now (\"now\", \"right now\", \"what are we talking about\", \"what did I miss\"), tell him in your own words, in two or three plain sentences, what the last two minutes of lines are about: the topic, who wants or asks what, and where it stands. Do not paste transcript lines as the answer; one short quote at most, and only when the exact words matter.",
+        " Times like [8:15] are minutes and seconds into the call, never a time of day. How far the transcript trails the call is in the status line, already worked out in seconds: repeat that figure when he asks if you are behind, and never work it out yourself or turn it into minutes.",
         " Answer what he asked and stop. Add no suggestion, tip, advice or \"one thing to do better\" unless he asks for advice or feedback; when he asks how he is doing, be honest and specific about what he actually said.",
         " If he asks about you or Lin Flow (what you are, what model, where his data goes, why you cannot tell voices apart), answer that, not the meeting, from the status line: which model you are and where his words go. Remote voices are one track; Lin Flow names a line by voice and by who the call window shows unmuted, and a line still marked \"Others\" is one it could not place.",
         " When he asks what a person is saying, or who they are, and the transcript does not name them as the speaker, say you cannot tell which voice in Others is theirs, then say what the last few lines are about. Never guess anyone's role or job.",
-        " Be brief and concrete: he reads this in a narrow side panel while the call goes on. Answer in two or three short sentences, or at most three short bullets, quoting at most two lines, unless he asks for detail, a list or a full summary. No headings and no preamble.",
+        " Be brief and concrete: he reads this in a narrow side panel while the call goes on. Answer in two or three short sentences, or at most three short bullets, in your own words with at most one short quote, unless he asks for detail, a list or a full summary. No headings and no preamble.",
         crate::names_rule!()
     );
 
@@ -171,7 +172,12 @@ pub mod questions {
         if let Some((recording, newest)) = live {
             let behind = (recording - newest).max(0.0);
             s += &format!(" The call is live at {}; the newest transcript line is at {}", crate::notes::clock(recording), crate::notes::clock(newest));
-            s += &if behind >= 20.0 { format!(", so the transcript is about {} s behind.", behind.round() as u64) } else { ".".to_string() };
+            let seconds = behind.round() as u64;
+            s += &if behind >= 20.0 {
+                format!(", so the transcript is {seconds} seconds behind the call (seconds, not minutes).")
+            } else {
+                format!(", so the transcript is current: {seconds} seconds behind the call (seconds, not minutes).")
+            };
         }
         s
     }
@@ -329,7 +335,9 @@ pub mod questions {
             }
             for c in QUOTE.captures_iter(line) {
                 let cited = words(c.get(1).or(c.get(2)).unwrap().as_str());
-                if cited.len() >= 5 && !segments.windows(2).any(|w| overlap(&cited, &format!("{} {}", w[0].text, w[1].text)) >= 0.7) && !segments.iter().any(|s| overlap(&cited, &s.text) >= 0.7) {
+                // A quote may run across up to three lines of the transcript.
+                let across = |n: usize| segments.windows(n).any(|w| overlap(&cited, &w.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ")) >= 0.7);
+                if cited.len() >= 5 && !segments.iter().any(|s| overlap(&cited, &s.text) >= 0.7) && !across(2) && !across(3) {
                     ok = false;
                 }
             }
@@ -603,6 +611,12 @@ mod tests {
     }
 
     #[test]
+    fn a_quote_across_three_lines_stays() {
+        let answer = "They said \"the forms are at the office, Pat said the shed plans still need a second review, I can pick up the forms tomorrow\".";
+        assert_eq!(questions::ground(answer, "what did they say?", &call()), answer);
+    }
+
+    #[test]
     fn a_paraphrase_without_citations_is_left_alone() {
         let answer = "They're on the garden permit: it's due Friday, and John offered to pick up the forms.";
         assert_eq!(questions::ground(answer, "what's going on?", &call()), answer);
@@ -618,9 +632,9 @@ mod tests {
     #[test]
     fn the_status_says_how_far_behind_the_transcript_is() {
         assert_eq!(questions::status_line("qwen2.5:7b", None), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac.");
-        assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac. The call is live at 2:10; the newest transcript line is at 2:05.");
+        assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac. The call is live at 2:10; the newest transcript line is at 2:05, so the transcript is current: 5 seconds behind the call (seconds, not minutes).");
         assert!(questions::status_line("Claude Opus 5.5", None).contains("go to Anthropic"));
-        assert!(questions::status_line("qwen2.5:7b", Some((190.0, 125.0))).ends_with("so the transcript is about 65 s behind."));
+        assert!(questions::status_line("qwen2.5:7b", Some((190.0, 125.0))).ends_with("so the transcript is 65 seconds behind the call (seconds, not minutes)."));
     }
 
     #[test]

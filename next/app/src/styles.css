@@ -1096,6 +1096,14 @@ body.tracker {
   white-space: nowrap;
 }
 
+/* How long the call has run. Fixed-width digits so the title beside it never shifts. */
+.tracker-timer {
+  flex: none;
+  font-size: calc(var(--cc-size) - 1.5px);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.66);
+}
+
 .tracker-head button {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
@@ -1435,6 +1443,37 @@ button.sides:hover:not(:disabled) {
 
 .chat-input input::placeholder {
   color: rgba(255, 255, 255, calc(var(--cc-soft) * 0.75));
+}
+
+/* A minute update: what the call is talking about, posted without being asked. Quieter than an
+   answer, so the eye goes to it only when John looks for it. */
+.chat-update {
+  display: flex;
+  gap: calc(var(--cc-pad) * 0.6);
+  margin-bottom: calc(var(--cc-pad) * 0.7);
+  padding: 0 2px 0 calc(var(--cc-pad) * 0.6);
+  border-left: 2px solid hsl(var(--cc-accent-h) var(--cc-accent-s) var(--cc-accent-l) / 0.55);
+  font-size: calc(var(--cc-size) - 1px);
+  line-height: var(--cc-leading);
+  color: rgba(255, 255, 255, 0.78);
+  overflow-wrap: anywhere;
+  animation: cc-pop var(--cc-pop-ms) var(--cc-pop-ease) both;
+  transform-origin: 0 100%;
+}
+
+.chat-update-subject {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.chat-update-subject::first-letter {
+  text-transform: uppercase;
+}
+
+.chat-update-at {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: var(--cc-soft, 0.55);
 }
 
 /* Also under answers in the note's Chat tab, where the panel's tokens are not set. */
