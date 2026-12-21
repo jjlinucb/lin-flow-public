@@ -62,6 +62,7 @@ export interface Dictionary {
 export interface Settings {
   modelID: string;
   hotkey: string;
+  secondHotkey: string;
   language: string;
   beamSize: number;
   temperatureFallback: boolean;
@@ -119,6 +120,8 @@ export interface SettingsView {
   hotkey: string;
   hotkeyLabel: string;
   hotkeyPresets: [string, string][];
+  secondHotkey: string;
+  secondHotkeyLabel: string;
   models: ModelView[];
   claudeReady: boolean;
   dataDir: string;
@@ -293,7 +296,7 @@ export type ServiceEvent =
   | { type: "toast"; toast: Toast }
   | { type: "toastWithdrawn"; id: number }
   | { type: "note"; event: NoteEvent }
-  | { type: "hotkeyRecorded"; raw?: string | null; label?: string | null };
+  | { type: "hotkeyRecorded"; raw?: string | null; label?: string | null; second?: boolean };
 
 declare global {
   interface Window {

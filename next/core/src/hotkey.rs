@@ -540,6 +540,57 @@ impl HotkeyMatcher {
     }
 }
 
+/// Every talk key at once: Fn on the keyboard and a second one a mouse can send (John,
+/// 2026-12-21: "a mouse keystroke that will activate Lin Flow and Fn as well"). Each key keeps
+/// its own matcher; a take starts when the first one is held and ends when the last lets go, so
+/// holding both never starts two.
+#[derive(Clone, Debug)]
+pub struct TalkKeys {
+    keys: Vec<HotkeyMatcher>,
+    pub active: bool,
+}
+
+impl TalkKeys {
+    /// Repeats are dropped, so the same key in both places is one key.
+    pub fn new(hotkeys: Vec<Hotkey>) -> Self {
+        let mut keys: Vec<HotkeyMatcher> = Vec::new();
+        for h in hotkeys {
+            if !keys.iter().any(|m| m.hotkey == h) {
+                keys.push(HotkeyMatcher::new(h));
+            }
+        }
+        TalkKeys { keys, active: false }
+    }
+
+    pub fn handle(&mut self, event: &HotkeyEvent, time: f64) -> Outcome {
+        let mut out = Outcome::default();
+        for m in &mut self.keys {
+            let o = m.handle(event, time);
+            out.swallow |= o.swallow;
+            out.replay_click |= o.replay_click;
+        }
+        let now = self.keys.iter().any(|m| m.active);
+        out.signal = match (now, self.active) {
+            (true, false) => Signal::Press,
+            (false, true) => Signal::Release,
+            _ => Signal::None,
+        };
+        self.active = now;
+        out
+    }
+
+    pub fn hotkeys(&self) -> Vec<Hotkey> {
+        self.keys.iter().map(|m| m.hotkey.clone()).collect()
+    }
+
+    /// Forgets what is held, for a recorder taking over mid-take. Says whether a take was on.
+    pub fn reset(&mut self) -> bool {
+        let was = self.active;
+        *self = TalkKeys::new(self.hotkeys());
+        was
+    }
+}
+
 /// Settings' Record button: everything pressed, in order, until everything is released again.
 /// Escape on its own cancels. A left or right click never reaches it.
 #[derive(Clone, Debug, Default)]
@@ -658,6 +709,37 @@ mod tests {
         assert_eq!(m.handle(&mods(&[ctrl], Some(ctrl)), 0.0).signal, Signal::None);
         assert_eq!(m.handle(&mods(&[ctrl, alt], Some(alt)), 0.1).signal, Signal::Press);
         assert_eq!(m.handle(&mods(&[alt], Some(ctrl)), 0.9).signal, Signal::Release);
+    }
+
+    #[test]
+    fn either_talk_key_starts_a_take_and_holding_both_starts_one() {
+        let ctrl = Part::Mod(Modifier::LeftControl);
+        let alt = Part::Mod(Modifier::LeftAlt);
+        let cmd = Part::Mod(Modifier::LeftMeta);
+        let chord = Hotkey::parse("leftControl+leftOption+leftCommand", Platform::Mac).unwrap();
+        let mut k = TalkKeys::new(vec![Hotkey::fn_key(), chord]);
+        // Fn alone, as on the keyboard.
+        assert_eq!(k.handle(&mods(&[Part::Fn], Some(Part::Fn)), 0.0).signal, Signal::Press);
+        assert_eq!(k.handle(&mods(&[], Some(Part::Fn)), 1.0).signal, Signal::Release);
+        // The mouse's chord alone: nothing until its last key, then a take.
+        assert_eq!(k.handle(&mods(&[ctrl, alt], Some(alt)), 2.0).signal, Signal::None);
+        assert_eq!(k.handle(&mods(&[ctrl, alt, cmd], Some(cmd)), 2.0).signal, Signal::Press);
+        // Fn joining in and letting go mid-take changes nothing.
+        let o = k.handle(&mods(&[ctrl, alt, cmd, Part::Fn], Some(Part::Fn)), 2.5);
+        assert_eq!((o.signal, o.swallow), (Signal::None, true));
+        assert_eq!(k.handle(&mods(&[ctrl, alt, cmd], Some(Part::Fn)), 2.6).signal, Signal::None);
+        assert_eq!(k.handle(&mods(&[], Some(cmd)), 3.0).signal, Signal::Release);
+        // The same key twice is one key.
+        assert_eq!(TalkKeys::new(vec![Hotkey::fn_key(), Hotkey::fn_key()]).keys.len(), 1);
+    }
+
+    #[test]
+    fn a_second_mouse_talk_key_still_hands_a_quick_click_back() {
+        let mut k = TalkKeys::new(vec![Hotkey::fn_key(), Hotkey { parts: vec![Part::Mouse(2)] }]);
+        assert_eq!(k.handle(&HotkeyEvent::Mouse { button: 2, down: true }, 0.0).signal, Signal::Press);
+        let up = k.handle(&HotkeyEvent::Mouse { button: 2, down: false }, 0.1);
+        assert_eq!(up, Outcome { signal: Signal::Release, swallow: true, replay_click: true });
+        assert!(!k.reset());
     }
 
     #[test]

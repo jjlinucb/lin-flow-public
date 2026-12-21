@@ -1,6 +1,7 @@
 //! The talk key on the Mac: a CGEventTap. Fn never reaches the normal key event APIs, so a tap is
 //! the one way to see it, and the same tap covers every other key, combination and mouse button
-//! a `Hotkey` can name. `HotkeyMatcher` (core) decides what fires and what is swallowed.
+//! a `Hotkey` can name. `TalkKeys` (core) decides what fires and what is swallowed, for Fn and a
+//! second talk key together.
 //!
 //! The tap runs its own CFRunLoop on a thread of its own and calls back right there, so the
 //! callback must be quick: hand the key to the audio side and return. A busy window must never
@@ -8,7 +9,7 @@
 
 use core_foundation_sys::base::{CFRelease, CFTypeRef};
 use core_foundation_sys::runloop::{kCFRunLoopCommonModes, CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRef, CFRunLoopRun, CFRunLoopStop};
-use linflow_core::hotkey::{Hotkey, HotkeyEvent, HotkeyMatcher, Signal};
+use linflow_core::hotkey::{Hotkey, HotkeyEvent, Signal, TalkKeys};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex};
@@ -65,7 +66,7 @@ const REPLAY_MARKER: i64 = 0x4C_69_6E_46; // "LinF"
 pub use crate::{OnRecord, OnSignal};
 
 struct TapState {
-    matcher: Mutex<HotkeyMatcher>,
+    matcher: Mutex<TalkKeys>,
     on_signal: OnSignal,
     recorder: Mutex<Option<OnRecord>>,
     tap: AtomicPtr<c_void>,
@@ -166,15 +167,15 @@ fn replay_click(button: u8, at: CGPoint) {
 }
 
 impl HotkeyListener {
-    /// Starts watching for `hotkey`. Fails when the process is not trusted for Accessibility
+    /// Starts watching for every key in `hotkeys`. Fails when the process is not trusted for Accessibility
     /// and Input Monitoring, which only John can grant.
-    pub fn start(hotkey: Hotkey, on_signal: OnSignal) -> Result<HotkeyListener, String> {
+    pub fn start(hotkeys: Vec<Hotkey>, on_signal: OnSignal) -> Result<HotkeyListener, String> {
         // Every key and extra button, whatever the talk key is: a new key from Settings, or
         // its Record button, then needs no new tap. Everything but the talk key's own events
         // passes straight through.
         let mask: u64 = 1 << FLAGS_CHANGED | 1 << KEY_DOWN | 1 << KEY_UP | 1 << OTHER_MOUSE_DOWN | 1 << OTHER_MOUSE_UP;
         let state = Arc::new(TapState {
-            matcher: Mutex::new(HotkeyMatcher::new(hotkey)),
+            matcher: Mutex::new(TalkKeys::new(hotkeys)),
             on_signal,
             recorder: Mutex::new(None),
             tap: AtomicPtr::new(std::ptr::null_mut()),
@@ -207,11 +208,11 @@ impl HotkeyListener {
         Ok(HotkeyListener { state, thread: Some(thread) })
     }
 
-    /// Changes the talk key without a new tap. A take in progress ends first.
-    pub fn set_hotkey(&self, hotkey: Hotkey) {
+    /// Changes the talk keys without a new tap. A take in progress ends first.
+    pub fn set_hotkeys(&self, hotkeys: Vec<Hotkey>) {
         let was_active = self.state.matcher.lock().map(|mut m| {
             let active = m.active;
-            *m = HotkeyMatcher::new(hotkey);
+            *m = TalkKeys::new(hotkeys);
             active
         });
         if was_active.unwrap_or(false) {
@@ -224,7 +225,7 @@ impl HotkeyListener {
     /// Hands every event to `record` instead of the talk key until it is cleared with None. A
     /// take in progress ends first.
     pub fn set_recorder(&self, record: Option<OnRecord>) {
-        if record.is_some() && self.state.matcher.lock().map(|mut m| std::mem::replace(&mut m.active, false)).unwrap_or(false) {
+        if record.is_some() && self.state.matcher.lock().map(|mut m| m.reset()).unwrap_or(false) {
             (self.state.on_signal)(Signal::Release);
         }
         if let Ok(mut r) = self.state.recorder.lock() {

@@ -82,6 +82,17 @@ impl Context {
         }
     }
 
+    /// The second talk key, if one is set and it is not the first again.
+    pub fn second_hotkey(&self) -> Option<Hotkey> {
+        let raw = self.settings().second_hotkey;
+        Hotkey::parse(&raw, Platform::current()).filter(|h| *h != self.hotkey())
+    }
+
+    /// Every talk key the listener watches.
+    pub fn hotkeys(&self) -> Vec<Hotkey> {
+        std::iter::once(self.hotkey()).chain(self.second_hotkey()).collect()
+    }
+
     pub fn emit(&self, event: Event) {
         (self.events)(event);
     }

@@ -27,6 +27,7 @@ const dictionary: Dictionary = {
 const settings: Settings = {
   modelID: "parakeet-tdt-0.6b-v3-q8_0",
   hotkey: "rightOption",
+  secondHotkey: "",
   language: "en",
   beamSize: 5,
   temperatureFallback: false,
@@ -260,6 +261,8 @@ class Mock {
           hotkey: settings.hotkey,
           hotkeyLabel: "Right Option",
           hotkeyPresets: [["fn", "Fn"], ["rightOption", "Right Option"], ["rightCommand", "Right Command"], ["middleMouse", "Middle Mouse Button"]],
+          secondHotkey: settings.secondHotkey,
+          secondHotkeyLabel: settings.secondHotkey ? "Middle Mouse Button" : "",
           models: [
             { id: "parakeet-tdt-0.6b-v3-q8_0", label: "Parakeet · parakeet-tdt-0.6b-v3-q8_0", installed: true, sizeMb: 669, note: "Default. Top English accuracy." },
             { id: "large-v3-turbo-q5_0", label: "Whisper · large-v3-turbo-q5_0", installed: false, sizeMb: 574, note: "Use for Khmer and other languages." },
@@ -276,6 +279,10 @@ class Mock {
       case "set_settings":
         Object.assign(settings, a.settings);
         localStorage.setItem("linflow-skin", settings.skin);
+        this.emit({ type: "settingsChanged" });
+        return r(undefined);
+      case "set_second_hotkey":
+        settings.secondHotkey = a.raw;
         this.emit({ type: "settingsChanged" });
         return r(undefined);
       case "set_hotkey":

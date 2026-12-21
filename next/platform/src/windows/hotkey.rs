@@ -10,7 +10,7 @@
 //! move of the pointer.
 
 use crate::{OnRecord, OnSignal};
-use linflow_core::hotkey::{Hotkey, HotkeyEvent, HotkeyMatcher, Modifier, Part, Signal};
+use linflow_core::hotkey::{Hotkey, HotkeyEvent, Modifier, Part, Signal, TalkKeys};
 use std::collections::HashSet;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const CLICK_MARK: usize = 0x4C46_4D42; // "LFMB"
 
 struct HookState {
-    matcher: Mutex<HotkeyMatcher>,
+    matcher: Mutex<TalkKeys>,
     on_signal: OnSignal,
     recorder: Mutex<Option<OnRecord>>,
     /// Keys down right now, to tell a held key's repeats from a fresh press.
@@ -230,9 +230,9 @@ impl Drop for HookThread {
     }
 }
 
-fn hooks_for(hotkey: &Hotkey) -> (bool, bool) {
-    let keyboard = hotkey.parts.iter().any(|p| !matches!(p, Part::Mouse(_)));
-    (keyboard, hotkey.uses_mouse())
+fn hooks_for(hotkeys: &[Hotkey]) -> (bool, bool) {
+    let keyboard = hotkeys.iter().any(|h| h.parts.iter().any(|p| !matches!(p, Part::Mouse(_))));
+    (keyboard, hotkeys.iter().any(|h| h.uses_mouse()))
 }
 
 /// A running talk-key listener. Dropping it removes the hooks. One at a time.
@@ -242,9 +242,9 @@ pub struct HotkeyListener {
 }
 
 impl HotkeyListener {
-    pub fn start(hotkey: Hotkey, on_signal: OnSignal) -> Result<HotkeyListener, String> {
-        let (keyboard, mouse) = hooks_for(&hotkey);
-        let state = Arc::new(HookState { matcher: Mutex::new(HotkeyMatcher::new(hotkey)), on_signal, recorder: Mutex::new(None), keys_down: Mutex::new(HashSet::new()) });
+    pub fn start(hotkeys: Vec<Hotkey>, on_signal: OnSignal) -> Result<HotkeyListener, String> {
+        let (keyboard, mouse) = hooks_for(&hotkeys);
+        let state = Arc::new(HookState { matcher: Mutex::new(TalkKeys::new(hotkeys)), on_signal, recorder: Mutex::new(None), keys_down: Mutex::new(HashSet::new()) });
         *STATE.lock().map_err(|e| e.to_string())? = Some(state.clone());
         let hooks = HookThread::start(keyboard, mouse).inspect_err(|_| {
             if let Ok(mut s) = STATE.lock() {
@@ -257,11 +257,11 @@ impl HotkeyListener {
 
     /// Changes the talk key. A take in progress ends first; the hooks change only when the new
     /// key needs a different set.
-    pub fn set_hotkey(&self, hotkey: Hotkey) {
-        let (keyboard, mouse) = hooks_for(&hotkey);
+    pub fn set_hotkeys(&self, hotkeys: Vec<Hotkey>) {
+        let (keyboard, mouse) = hooks_for(&hotkeys);
         let was_active = self.state.matcher.lock().map(|mut m| {
             let active = m.active;
-            *m = HotkeyMatcher::new(hotkey);
+            *m = TalkKeys::new(hotkeys);
             active
         });
         if was_active.unwrap_or(false) {
@@ -285,13 +285,13 @@ impl HotkeyListener {
     /// hooks go in while it listens, so any key or button can be recorded.
     pub fn set_recorder(&self, record: Option<OnRecord>) {
         let listening = record.is_some();
-        if listening && self.state.matcher.lock().map(|mut m| std::mem::replace(&mut m.active, false)).unwrap_or(false) {
+        if listening && self.state.matcher.lock().map(|mut m| m.reset()).unwrap_or(false) {
             (self.state.on_signal)(Signal::Release);
         }
         if let Ok(mut r) = self.state.recorder.lock() {
             *r = record;
         }
-        let (keyboard, mouse) = if listening { (true, true) } else { self.state.matcher.lock().map(|m| hooks_for(&m.hotkey)).unwrap_or((true, false)) };
+        let (keyboard, mouse) = if listening { (true, true) } else { self.state.matcher.lock().map(|m| hooks_for(&m.hotkeys())).unwrap_or((true, false)) };
         if let Ok(mut slot) = self.hooks.lock() {
             if !slot.as_ref().is_some_and(|h| h.keyboard == keyboard && h.mouse == mouse) {
                 *slot = None;
