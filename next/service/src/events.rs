@@ -155,8 +155,9 @@ pub enum Event {
     /// Take down toast `id` if it is still up: an offer that no longer applies.
     ToastWithdrawn { id: u64 },
     Note { event: NoteEvent },
-    /// Settings' Record button caught a talk key, or None when it was cancelled.
-    HotkeyRecorded { raw: Option<String>, label: Option<String> },
+    /// Settings' Record button caught a talk key, or None when it was cancelled. `second` says
+    /// which of the two it was for.
+    HotkeyRecorded { raw: Option<String>, label: Option<String>, second: bool },
 }
 
 impl Event {

@@ -5,8 +5,9 @@ import { call, type Settings as S, type SettingsView, type UpdateView } from "..
 import { SKINS } from "../skin";
 
 export function Settings({ view, recorded, onChange, onError }: { view: SettingsView | null; recorded: { raw?: string | null; label?: string | null } | null; onChange: (s: S) => void; onError: (e: string) => void }) {
-  const [recording, setRecording] = useState(false);
-  useEffect(() => setRecording(false), [recorded]);
+  // Which talk key Record is listening for: the first, the second, or none.
+  const [recording, setRecording] = useState<"first" | "second" | null>(null);
+  useEffect(() => setRecording(null), [recorded]);
   if (!view) return <div class="section" />;
   const s = view.settings;
   const set = <K extends keyof S>(k: K, v: S[K]) => onChange({ ...s, [k]: v });
@@ -29,41 +30,38 @@ export function Settings({ view, recorded, onChange, onError }: { view: Settings
 
         <h2>Dictation</h2>
         <div class="group">
-          <div class="field">
-            <span class="label">
-              Hold to talk
-              <span class="help">Any key, combination or extra mouse button. Escape cancels a recording.</span>
-            </span>
-            {recording ? (
-              <>
-                <span class="muted">Press a key, keys or mouse button…</span>
-                <button
-                  onClick={() => {
-                    call("cancel_record_hotkey");
-                    setRecording(false);
-                  }}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <select value={view.hotkey} onChange={(e) => call("set_hotkey", { raw: e.currentTarget.value }).catch(fail)}>
-                  {view.hotkeyPresets.map(([raw, label]) => (
-                    <option value={raw}>{label}</option>
-                  ))}
-                </select>
-                <button
-                  onClick={() => {
-                    setRecording(true);
-                    call("record_hotkey");
-                  }}
-                >
-                  Record…
-                </button>
-              </>
-            )}
-          </div>
+          <TalkKey
+            label="Hold to talk"
+            help="Any key, combination or extra mouse button. Escape cancels a recording."
+            value={view.hotkey}
+            options={view.hotkeyPresets}
+            recording={recording === "first"}
+            onPick={(raw) => call("set_hotkey", { raw }).catch(fail)}
+            onRecord={() => {
+              setRecording("first");
+              call("record_hotkey", { second: false });
+            }}
+            onCancel={() => {
+              call("cancel_record_hotkey");
+              setRecording(null);
+            }}
+          />
+          <TalkKey
+            label="Second talk key"
+            help="Works beside the first, for a mouse: set a mouse button to send it."
+            value={view.secondHotkey}
+            options={[["", "None"], ...withCurrent(view.hotkeyPresets.filter(([raw]) => raw !== view.hotkey), view.secondHotkey, view.secondHotkeyLabel)]}
+            recording={recording === "second"}
+            onPick={(raw) => call("set_second_hotkey", { raw }).catch(fail)}
+            onRecord={() => {
+              setRecording("second");
+              call("record_hotkey", { second: true });
+            }}
+            onCancel={() => {
+              call("cancel_record_hotkey");
+              setRecording(null);
+            }}
+          />
           <div class="field">
             <span class="label">
               Model
@@ -240,5 +238,37 @@ function Toggle({ label, help, value, onChange }: { label: string; help?: string
       </span>
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.currentTarget.checked)} />
     </label>
+  );
+}
+
+/** A recorded key the presets don't list still shows as picked. */
+function withCurrent(options: [string, string][], raw: string, label: string): [string, string][] {
+  return raw && !options.some(([r]) => r === raw) ? [...options, [raw, label]] : options;
+}
+
+/** One talk key: pick from the list, or Record any key, keys or mouse button. */
+function TalkKey(props: { label: string; help: string; value: string; options: [string, string][]; recording: boolean; onPick: (raw: string) => void; onRecord: () => void; onCancel: () => void }) {
+  return (
+    <div class="field">
+      <span class="label">
+        {props.label}
+        <span class="help">{props.help}</span>
+      </span>
+      {props.recording ? (
+        <>
+          <span class="muted">Press a key, keys or mouse button…</span>
+          <button onClick={props.onCancel}>Cancel</button>
+        </>
+      ) : (
+        <>
+          <select value={props.value} onChange={(e) => props.onPick(e.currentTarget.value)}>
+            {props.options.map(([raw, label]) => (
+              <option value={raw}>{label}</option>
+            ))}
+          </select>
+          <button onClick={props.onRecord}>Record…</button>
+        </>
+      )}
+    </div>
   );
 }

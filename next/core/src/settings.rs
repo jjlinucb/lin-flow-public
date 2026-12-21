@@ -29,6 +29,9 @@ pub struct Settings {
     pub model_id: String,
     /// The talk key, as `Hotkey::raw_value` writes it. Empty means the platform default.
     pub hotkey: String,
+    /// A second talk key beside the first, for a mouse button or a chord a mouse sends. Empty
+    /// means none.
+    pub second_hotkey: String,
     /// "en", "auto", or any Whisper language code. Parakeet is English only.
     pub language: String,
     pub beam_size: i32,
@@ -98,6 +101,7 @@ impl Default for Settings {
         Settings {
             model_id: crate::models::DEFAULT_MODEL_ID.to_string(),
             hotkey: String::new(),
+            second_hotkey: String::new(),
             language: "en".into(),
             beam_size: 5,
             temperature_fallback: false,

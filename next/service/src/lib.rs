@@ -89,6 +89,9 @@ pub struct SettingsView {
     pub hotkey: String,
     pub hotkey_label: String,
     pub hotkey_presets: Vec<(String, String)>,
+    /// The second talk key, empty for none, and its label.
+    pub second_hotkey: String,
+    pub second_hotkey_label: String,
     pub models: Vec<ModelView>,
     pub claude_ready: bool,
     pub data_dir: String,
@@ -166,10 +169,10 @@ impl Service {
                         Signal::Release => d.release(),
                         Signal::None => {}
                     });
-                    match HotkeyListener::start(me.ctx.hotkey(), on_signal) {
+                    match HotkeyListener::start(me.ctx.hotkeys(), on_signal) {
                         Ok(l) => {
                             *me.hotkey.lock().unwrap() = Some(l);
-                            log::info!("talk key: {}", me.ctx.hotkey().label(Platform::current()));
+                            log::info!("talk keys: {}", me.ctx.hotkeys().iter().map(|h| h.label(Platform::current())).collect::<Vec<_>>().join(", "));
                             if me.dictation.hotkey_failed.swap(false, std::sync::atomic::Ordering::Relaxed) && me.ctx.engine.is_loaded() {
                                 me.dictation.set_state(DictationState::Idle);
                             }
@@ -215,19 +218,36 @@ impl Service {
     pub fn set_hotkey(&self, raw: &str) -> Result<(), String> {
         let key = Hotkey::parse(raw, Platform::current()).ok_or("That is not a key Lin Flow can use.")?;
         self.ctx.update_settings(|s| s.hotkey = key.raw_value(Platform::current()));
-        if let Some(l) = self.hotkey.lock().unwrap().as_ref() {
-            l.set_hotkey(key.clone());
-        }
+        self.apply_hotkeys();
         log::info!("talk key set to {}", key.label(Platform::current()));
         Ok(())
     }
 
-    /// Settings' Record button: the next key, keys or mouse button pressed becomes the talk key.
-    /// Escape on its own cancels. The answer arrives as `Event::HotkeyRecorded`.
-    pub fn record_hotkey(self: &Arc<Self>) {
+    /// The second talk key; an empty `raw` takes it away.
+    pub fn set_second_hotkey(&self, raw: &str) -> Result<(), String> {
+        let stored = if raw.trim().is_empty() {
+            String::new()
+        } else {
+            Hotkey::parse(raw, Platform::current()).ok_or("That is not a key Lin Flow can use.")?.raw_value(Platform::current())
+        };
+        self.ctx.update_settings(|s| s.second_hotkey = stored.clone());
+        self.apply_hotkeys();
+        log::info!("second talk key set to {}", if stored.is_empty() { "none" } else { &stored });
+        Ok(())
+    }
+
+    fn apply_hotkeys(&self) {
+        if let Some(l) = self.hotkey.lock().unwrap().as_ref() {
+            l.set_hotkeys(self.ctx.hotkeys());
+        }
+    }
+
+    /// Settings' Record button: the next key, keys or mouse button pressed becomes the talk key,
+    /// or the second one. Escape on its own cancels. The answer arrives as `Event::HotkeyRecorded`.
+    pub fn record_hotkey(self: &Arc<Self>, second: bool) {
         let guard = self.hotkey.lock().unwrap();
         let Some(listener) = guard.as_ref() else {
-            self.ctx.emit(Event::HotkeyRecorded { raw: None, label: None });
+            self.ctx.emit(Event::HotkeyRecorded { raw: None, label: None, second });
             return;
         };
         self.dictation.suspend(true);
@@ -240,7 +260,7 @@ impl Service {
                 done => {
                     // Off the listener's thread: it holds the lock the recorder is cleared under.
                     let me = me.clone();
-                    std::thread::spawn(move || me.finish_recording(done));
+                    std::thread::spawn(move || me.finish_recording(done, second));
                     true
                 }
             }
@@ -248,10 +268,10 @@ impl Service {
     }
 
     pub fn cancel_record_hotkey(self: &Arc<Self>) {
-        self.finish_recording(Recorded::Cancelled);
+        self.finish_recording(Recorded::Cancelled, false);
     }
 
-    fn finish_recording(self: &Arc<Self>, done: Recorded) {
+    fn finish_recording(self: &Arc<Self>, done: Recorded, second: bool) {
         if let Some(l) = self.hotkey.lock().unwrap().as_ref() {
             l.set_recorder(None);
         }
@@ -260,10 +280,10 @@ impl Service {
             Recorded::Done(key) => {
                 let raw = key.raw_value(Platform::current());
                 let label = key.label(Platform::current());
-                let _ = self.set_hotkey(&raw);
-                self.ctx.emit(Event::HotkeyRecorded { raw: Some(raw), label: Some(label) });
+                let _ = if second { self.set_second_hotkey(&raw) } else { self.set_hotkey(&raw) };
+                self.ctx.emit(Event::HotkeyRecorded { raw: Some(raw), label: Some(label), second });
             }
-            _ => self.ctx.emit(Event::HotkeyRecorded { raw: None, label: None }),
+            _ => self.ctx.emit(Event::HotkeyRecorded { raw: None, label: None, second }),
         }
     }
 
@@ -296,6 +316,8 @@ impl Service {
             hotkey: key.raw_value(p),
             hotkey_label: key.label(p),
             hotkey_presets: presets,
+            second_hotkey: self.ctx.second_hotkey().map(|h| h.raw_value(p)).unwrap_or_default(),
+            second_hotkey_label: self.ctx.second_hotkey().map(|h| h.label(p)).unwrap_or_default(),
             models: views,
             claude_ready: linflow_core::llm::load_claude_key().is_some(),
             data_dir: self.ctx.data_dir.display().to_string(),
@@ -311,6 +333,9 @@ impl Service {
         self.ctx.update_settings(|s| *s = new.clone());
         if new.hotkey != old.hotkey && !new.hotkey.is_empty() {
             let _ = self.set_hotkey(&new.hotkey);
+        }
+        if new.second_hotkey != old.second_hotkey {
+            let _ = self.set_second_hotkey(&new.second_hotkey);
         }
         if new.model_id != old.model_id {
             self.dictation.load_model(&new.model_id);

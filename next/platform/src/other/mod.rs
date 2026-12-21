@@ -8,11 +8,11 @@ pub(crate) const UNSUPPORTED: &str = "Lin Flow runs on macOS and Windows.";
 pub struct HotkeyListener;
 
 impl HotkeyListener {
-    pub fn start(_hotkey: Hotkey, _on_signal: OnSignal) -> Result<HotkeyListener, String> {
+    pub fn start(_hotkeys: Vec<Hotkey>, _on_signal: OnSignal) -> Result<HotkeyListener, String> {
         Err(UNSUPPORTED.into())
     }
 
-    pub fn set_hotkey(&self, _hotkey: Hotkey) {}
+    pub fn set_hotkeys(&self, _hotkeys: Vec<Hotkey>) {}
 
     pub fn set_recorder(&self, _record: Option<OnRecord>) {}
 }

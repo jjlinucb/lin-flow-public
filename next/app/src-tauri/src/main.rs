@@ -97,6 +97,7 @@ fn main() {
             skin,
             set_settings,
             set_hotkey,
+            set_second_hotkey,
             record_hotkey,
             cancel_record_hotkey,
             request_access,
@@ -863,8 +864,13 @@ fn set_hotkey(app: State<'_, App>, raw: String) -> Cmd<()> {
 }
 
 #[tauri::command]
-fn record_hotkey(app: State<'_, App>) {
-    app.svc.record_hotkey();
+fn set_second_hotkey(app: State<'_, App>, raw: String) -> Cmd<()> {
+    app.svc.set_second_hotkey(&raw)
+}
+
+#[tauri::command]
+fn record_hotkey(app: State<'_, App>, second: Option<bool>) {
+    app.svc.record_hotkey(second.unwrap_or(false));
 }
 
 #[tauri::command]
