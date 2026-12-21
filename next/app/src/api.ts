@@ -198,7 +198,7 @@ export interface Segment {
 export interface QuestionTurn {
   question: string;
   answer: string;
-  /** Which model answered: "Claude Opus 5.5", "qwen2.5:7b", or the local model with why Claude did not. */
+  /** Which model answered: "Claude Opus 5.6", "qwen2.5:7b", or the local model with why Claude did not. */
   by?: string;
   askedAt: string;
 }

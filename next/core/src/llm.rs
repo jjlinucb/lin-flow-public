@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 // MARK: Claude
 
-pub const CLAUDE_MODEL: &str = "claude-opus-5-5";
+pub const CLAUDE_MODEL: &str = "claude-opus-5-6";
 pub const CLAUDE_ENDPOINT: &str = "https://api.anthropic.com/v1/messages";
 
 /// `~/.config/anthropic/lin-flow-key`, or `LINFLOW_CLAUDE_KEY_FILE` for a test. The same file the
@@ -633,7 +633,7 @@ mod tests {
     fn the_status_says_how_far_behind_the_transcript_is() {
         assert_eq!(questions::status_line("qwen2.5:7b", None), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac.");
         assert_eq!(questions::status_line("qwen2.5:7b", Some((130.0, 125.0))), "Status: you are qwen2.5:7b, running locally on John's Mac, so nothing leaves the Mac. The call is live at 2:10; the newest transcript line is at 2:05, so the transcript is current: 5 seconds behind the call (seconds, not minutes).");
-        assert!(questions::status_line("Claude Opus 5.5", None).contains("go to Anthropic"));
+        assert!(questions::status_line("Claude Opus 5.6", None).contains("go to Anthropic"));
         assert!(questions::status_line("qwen2.5:7b", Some((190.0, 125.0))).ends_with("so the transcript is 65 seconds behind the call (seconds, not minutes)."));
     }
 

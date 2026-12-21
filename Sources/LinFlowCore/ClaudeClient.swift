@@ -5,7 +5,7 @@ import Foundation
 /// (`scripts/setup-claude.sh`); without one the app stays on Apple's on-device model.
 /// Raw HTTP, since there is no Anthropic SDK for Swift.
 public final class ClaudeClient {
-    public static let model = "claude-opus-5-5"
+    public static let model = "claude-opus-5-6"
     public static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
 
     /// `~/.config/anthropic/lin-flow-key`, or `LINFLOW_CLAUDE_KEY_FILE` for a test.

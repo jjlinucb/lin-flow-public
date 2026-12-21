@@ -57,7 +57,7 @@ pub fn free_local_model(ctx: &Context) {
 
 /// The model for summaries, recaps and questions.
 /// How the call chat names Claude when it answers.
-pub const CLAUDE_LABEL: &str = "Claude Opus 5.5";
+pub const CLAUDE_LABEL: &str = "Claude Opus 5.6";
 /// How much of the newest transcript Claude is sent with a question: about the last 10 minutes
 /// of talk. What came before reaches it as the running notes.
 pub const CLAUDE_TRANSCRIPT_CHARACTERS: usize = 16_000;

@@ -35,7 +35,7 @@ while [ $tries -lt 5 ]; do
   echo "Trying it..."
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$api" \
     -H "x-api-key: $key" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
-    -d '{"model":"claude-opus-5-5","max_tokens":64,"output_config":{"effort":"low"},"messages":[{"role":"user","content":"Say hi."}]}')
+    -d '{"model":"claude-opus-5-6","max_tokens":64,"output_config":{"effort":"low"},"messages":[{"role":"user","content":"Say hi."}]}')
   case "$code" in
     200)
       mkdir -p "$(dirname "$file")"
