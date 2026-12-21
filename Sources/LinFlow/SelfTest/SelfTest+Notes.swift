@@ -87,7 +87,7 @@ extension SelfTest {
         do {
             let r = ClaudeClient.request(key: "test-key", system: "sys", user: "hello")
             let body = (try? JSONSerialization.jsonObject(with: r.httpBody ?? Data())) as? [String: Any] ?? [:]
-            expect(body["model"] as? String ?? "", "claude-opus-5-5", "claude: the model")
+            expect(body["model"] as? String ?? "", "claude-opus-5-6", "claude: the model")
             expect((body["output_config"] as? [String: Any])?["effort"] as? String ?? "", "low", "claude: low effort for questions mid-call")
             expect(body["fallbacks"] as? String == "default" && r.value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01",
                    "claude: a declined answer falls back, with the header that form needs")

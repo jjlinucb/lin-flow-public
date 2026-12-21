@@ -329,7 +329,7 @@ class Mock {
             setTimeout(() => this.emit({ type: "note", event: { type: "answering", id: note.id, text: words.slice(0, i + 1).join(" ") } }), 300 + i * 120),
           );
           setTimeout(() => {
-            detail.questions.push({ question: a.question, answer, by: "Claude Opus 5.5", askedAt: new Date().toISOString() });
+            detail.questions.push({ question: a.question, answer, by: "Claude Opus 5.6", askedAt: new Date().toISOString() });
             this.emit({ type: "note", event: { type: "answer", id: note.id } });
           }, 400 + words.length * 120);
         }

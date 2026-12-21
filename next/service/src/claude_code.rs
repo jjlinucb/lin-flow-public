@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The model the chat asks for.
-pub const MODEL: &str = "claude-opus-5-5";
+pub const MODEL: &str = "claude-opus-5-6";
 /// How long the first words may take before the local model answers instead.
 pub const FIRST_WORDS: Duration = Duration::from_secs(25);
 /// The longest one answer may take.
