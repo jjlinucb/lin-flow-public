@@ -5,6 +5,7 @@
 pub mod audio;
 pub mod ax;
 pub mod hotkey;
+pub mod keyboard;
 pub mod paste;
 
 use crate::App;

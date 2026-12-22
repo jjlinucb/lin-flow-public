@@ -8,7 +8,8 @@
 //! skip. A remote desktop app gets Control+V instead, pressed key by key, and longer to carry
 //! the text across (`linflow_core::remote` says why).
 
-use linflow_core::remote::Paste;
+use super::keyboard;
+use linflow_core::remote::{self, Desk, Paste};
 use objc2::rc::Retained;
 use objc2::AnyThread;
 use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
@@ -135,6 +136,51 @@ fn control_v_keys() {
     );
 }
 
+/// Puts `text` on the clipboard, keeping what John had there in `PENDING`. Returns the change
+/// count it left and what goes back.
+fn put(text: &str, pb: &NSPasteboard) -> (isize, Arc<Snapshot>) {
+    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    let snap = match pending.take() {
+        Some((left, snap)) if pb.changeCount() == left => snap,
+        _ => Arc::new(snapshot(pb)),
+    };
+    let ours = write_privately(text, pb);
+    if !snap.is_empty() {
+        *pending = Some((ours, snap.clone()));
+    }
+    (ours, snap)
+}
+
+/// This Mac, for `linflow_core::remote::paste`.
+struct Mac<'a> {
+    text: &'a str,
+    pb: &'a NSPasteboard,
+    snap: Arc<Snapshot>,
+}
+
+impl Desk for Mac<'_> {
+    fn borrow_keyboard(&mut self) -> bool {
+        keyboard::borrow()
+    }
+    fn return_keyboard(&mut self) {
+        keyboard::give_back_now();
+    }
+    fn write(&mut self) -> isize {
+        let (ours, snap) = put(self.text, self.pb);
+        self.snap = snap;
+        ours
+    }
+    fn change_count(&self) -> isize {
+        self.pb.changeCount()
+    }
+    fn press_paste(&mut self) {
+        control_v_keys();
+    }
+    fn sleep(&mut self, time: Duration) {
+        std::thread::sleep(time);
+    }
+}
+
 /// Pastes `text` the way `how` says and puts John's clipboard back after `how.restore_after`,
 /// unless he copied something else in the meantime.
 pub fn paste(text: &str, how: Paste) {
@@ -142,24 +188,19 @@ pub fn paste(text: &str, how: Paste) {
         return;
     }
     let pb = NSPasteboard::generalPasteboard();
-    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    let snap = match pending.take() {
-        Some((left, snap)) if pb.changeCount() == left => snap,
-        _ => Arc::new(snapshot(&pb)),
-    };
-    let ours = write_privately(text, &pb);
-    if !snap.is_empty() {
-        *pending = Some((ours, snap.clone()));
-    }
-    drop(pending);
-    if !how.wait.is_zero() {
-        std::thread::sleep(how.wait);
-    }
-    if how.remote {
-        control_v_keys();
+    let (ours, snap) = if how.remote {
+        let mut mac = Mac { text, pb: &pb, snap: Arc::default() };
+        let sent = remote::paste(&mut mac, how.wait);
+        if !sent.announced {
+            log::warn!("paste: could not borrow the keyboard, so the remote desktop may paste the text before this one");
+        }
+        (sent.ours, mac.snap)
     } else {
+        let put = put(text, &pb);
+        std::thread::sleep(how.wait);
         command_v();
-    }
+        put
+    };
     if snap.is_empty() {
         return;
     }
