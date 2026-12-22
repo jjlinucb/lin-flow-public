@@ -62,6 +62,21 @@ While it runs you see it in three places: the Dock (the L icon with the running 
 
 Everything the app writes lives in `~/Library/Application Support/Lin Flow/` (models, `vocab.txt`, `replacements.txt`, `history.jsonl`, `recordings/`, `notes/`) and `~/Library/Logs/Lin Flow/app.log`.
 
+### Dictating into Windows App
+
+Lin Flow on the Mac can dictate into a remote Windows computer through Microsoft's Windows App. Click into the box over there and use the talk key as usual. It works without setup.
+
+- **What is different.** Windows App tells the remote computer about new text on the Mac's clipboard only when its window gains the keyboard. Dictating twice in a row used to paste the first text twice. So for each dictation there, Lin Flow takes the keyboard for about a tenth of a second and hands it back, then waits and presses Control+V. Anything typed in that instant is lost. The code is `next/core/src/remote.rs` and `next/platform/src/mac/keyboard.rs`.
+- **The wait** is 1 second. To change it, put a line in `~/Library/Application Support/Lin Flow/remote-apps.txt`, in milliseconds: `com.microsoft.rdc.macos 500`. It applies to the next dictation. The file belongs to each Mac and does not come with a pull. If a dictation pastes the text before it, raise the number.
+- **Other remote desktop apps** go in the same file, one bundle id per line.
+
+After pulling on another Mac, whoever is at it (or Claude, with that person's OK to install):
+
+1. Quit Lin Flow from its menu bar icon, then run `bash next/scripts/mac-build.sh --install`.
+2. In Windows App, click into any text box and dictate three different phrases in a row, without clicking in between.
+3. Read them back: three different phrases, in order.
+4. Within a minute, run `bash next/scripts/check-windows-app.sh`, since macOS drops the log lines it needs after a few minutes. It says whether the installed app has the fix and whether Windows App noticed each dictation. It reads logs only and never prints what was said.
+
 ## The window
 
 Lin Flow opens its window at launch (turn that off in Settings). Closing the window hides it; the app keeps running in the Dock and menu bar, and clicking the Dock icon, the pill's menu, or "Open Lin Flow Window" brings it back. Four sections in the sidebar:
