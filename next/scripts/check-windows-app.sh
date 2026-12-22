@@ -35,14 +35,14 @@ events=$(/usr/bin/log show --start "$since" --info --debug --style compact --pre
     awk '$1 ~ /^[0-9]+-/ { print $1, $2, (/begin-generation/ ? "wrote" : "looked") }')
 
 # Noticed means Windows App looked at the clipboard after the text went on it and before the
-# paste key, so within the wait. Lin Flow's own write is in the same log: without it, macOS has
+# paste key: within the wait, plus the 0.12 s remote.rs spends on the keyboard. Lin Flow's own write is in the same log: without it, macOS has
 # already dropped that moment and nothing can be said about it.
 awk '
     function seconds(t,  p) { split(t, p, ":"); return p[1] * 3600 + p[2] * 60 + p[3] }
     FILENAME == ARGV[1] { if (NF) { day[++n] = $1; at[n] = seconds($2); what[n] = $3 }; next }
     {
         t = seconds($2); wrote = seen = 0
-        for (i = 1; i <= n; i++) if (day[i] == $1 && at[i] >= t && at[i] < t + $3 / 1000) {
+        for (i = 1; i <= n; i++) if (day[i] == $1 && at[i] >= t && at[i] < t + 0.12 + $3 / 1000) {
             if (what[i] == "wrote") wrote = 1
             else if (wrote) seen = 1
         }
