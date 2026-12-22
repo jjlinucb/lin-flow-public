@@ -141,7 +141,9 @@ pub fn focus_test(args: &[String]) {
     }
 }
 
-/// `paste <text>`: pastes the way a dictation does, into whatever has focus.
+/// `paste <text>`: pastes the way a dictation does, into whatever has focus. Except in a remote
+/// desktop: borrowing the keyboard takes the app's run loop, so there a second paste repeats the
+/// first. Check that with dictations.
 pub fn paste(args: &[String]) {
     if args.len() < 2 {
         usage()

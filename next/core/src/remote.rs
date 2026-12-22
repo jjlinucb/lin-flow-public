@@ -59,7 +59,7 @@ pub trait Desk {
     /// Takes the keyboard from the app in front without bringing Lin Flow forward. False if it
     /// could not.
     fn borrow_keyboard(&mut self) -> bool;
-    /// Hands it back to the app in front.
+    /// Hands it back to the app in front, and returns once it is handed over.
     fn return_keyboard(&mut self);
     /// Puts the dictation on the clipboard and returns the change count that left.
     fn write(&mut self) -> isize;
@@ -68,10 +68,11 @@ pub trait Desk {
     fn sleep(&mut self, time: Duration);
 }
 
-/// How long the keyboard is held on each side of the write. Losing it makes Windows App put a
-/// copy John made in the remote session on the Mac's clipboard, which must land before the
-/// dictation does.
-pub const KEYBOARD_HOLD: Duration = Duration::from_millis(60);
+/// How long a change of keyboard gets to reach the app in front, before the write and again
+/// after the return. Losing the keyboard makes Windows App put a copy John made in the remote
+/// session on the Mac's clipboard, which must land before the dictation does. Getting it back
+/// took about 40 ms, and a paste key pressed sooner would miss the app, whatever its wait.
+pub const KEYBOARD_SETTLE: Duration = Duration::from_millis(60);
 /// Writes of one dictation: a second when something else reached the clipboard during the wait.
 const WRITES: usize = 2;
 
@@ -90,11 +91,12 @@ pub fn paste(desk: &mut impl Desk, wait: Duration) -> Sent {
     for _ in 0..WRITES {
         sent.announced = desk.borrow_keyboard();
         if sent.announced {
-            desk.sleep(KEYBOARD_HOLD);
+            desk.sleep(KEYBOARD_SETTLE);
         }
         sent.ours = desk.write();
         if sent.announced {
             desk.return_keyboard();
+            desk.sleep(KEYBOARD_SETTLE);
         }
         desk.sleep(wait);
         if desk.change_count() == sent.ours {
@@ -198,6 +200,8 @@ mod tests {
         cannot_borrow: bool,
         far_field: Vec<String>,
         waited: Duration,
+        /// When the window got the keyboard back, on the `waited` clock.
+        returned: Duration,
     }
 
     impl FakeRemote {
@@ -224,6 +228,7 @@ mod tests {
         }
         fn return_keyboard(&mut self) {
             self.far_copy = None;
+            self.returned = self.waited;
         }
         fn write(&mut self) -> isize {
             let text = self.dictation.clone();
@@ -239,7 +244,7 @@ mod tests {
         }
         fn sleep(&mut self, time: Duration) {
             self.waited += time;
-            if time > KEYBOARD_HOLD {
+            if time > KEYBOARD_SETTLE {
                 if let Some(text) = self.late_copy.take() {
                     self.put(&text);
                 }
@@ -255,6 +260,13 @@ mod tests {
             far.put("what John had copied");
         }
         assert_eq!(far.far_field, ["Good morning.", "Water the plants.", "Is the kettle on?"]);
+    }
+
+    #[test]
+    fn the_paste_key_waits_for_the_keyboard_even_with_no_wait_of_its_own() {
+        let mut far = FakeRemote { dictation: "Good morning.".into(), ..Default::default() };
+        paste(&mut far, Duration::ZERO);
+        assert_eq!(far.waited - far.returned, KEYBOARD_SETTLE);
     }
 
     #[test]
@@ -279,7 +291,7 @@ mod tests {
         let sent = far.dictate("Good morning.");
         assert_eq!(far.far_field, ["Good morning."]);
         assert_eq!(sent.ours, far.count);
-        assert_eq!(far.waited, (Duration::from_millis(2000) + KEYBOARD_HOLD) * 2);
+        assert_eq!(far.waited, (Duration::from_millis(2000) + KEYBOARD_SETTLE * 2) * 2);
     }
 
     #[test]

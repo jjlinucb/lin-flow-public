@@ -124,12 +124,13 @@ pub fn borrow() -> bool {
     on_main(take).unwrap_or(false)
 }
 
-/// Gives the keyboard back to the app in front.
-pub fn give_back_soon() {
-    unsafe {
-        let step = Box::new(Step { work: give_back, state: Arc::new(AtomicU8::new(QUEUED)), done: sync_channel(1).0 });
-        dispatch_async_f(&_dispatch_main_q, Box::into_raw(step) as *mut c_void, run);
-    }
+/// Gives the keyboard back to the app in front, and returns once the panel is gone. It is queued
+/// behind the `borrow` that worked, so a main thread that has turned busy only delays it.
+pub fn give_back_now() {
+    let (done, gone) = sync_channel(1);
+    let step = Box::new(Step { work: give_back, state: Arc::new(AtomicU8::new(QUEUED)), done });
+    unsafe { dispatch_async_f(&_dispatch_main_q, Box::into_raw(step) as *mut c_void, run) };
+    let _ = gone.recv();
 }
 
 #[cfg(test)]

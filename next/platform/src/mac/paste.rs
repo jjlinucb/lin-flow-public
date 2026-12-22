@@ -163,7 +163,7 @@ impl Desk for Mac<'_> {
         keyboard::borrow()
     }
     fn return_keyboard(&mut self) {
-        keyboard::give_back_soon();
+        keyboard::give_back_now();
     }
     fn write(&mut self) -> isize {
         let (ours, snap) = put(self.text, self.pb);
